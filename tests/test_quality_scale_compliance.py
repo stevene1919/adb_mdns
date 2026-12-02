@@ -5,17 +5,24 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import yaml
+
 from custom_components.adb_mdns import PLATFORMS
+from custom_components.adb_mdns.binary_sensor import PARALLEL_UPDATES as BS_PARALLEL_UPDATES
+from custom_components.adb_mdns.button import PARALLEL_UPDATES as BTN_PARALLEL_UPDATES
 from custom_components.adb_mdns.media_player import PARALLEL_UPDATES as MP_PARALLEL_UPDATES
 from custom_components.adb_mdns.remote import PARALLEL_UPDATES as REMOTE_PARALLEL_UPDATES
+from custom_components.adb_mdns.sensor import PARALLEL_UPDATES as SENSOR_PARALLEL_UPDATES
+from custom_components.adb_mdns.switch import PARALLEL_UPDATES as SW_PARALLEL_UPDATES
 
 INTEGRATION_DIR = Path(__file__).resolve().parent.parent / "custom_components" / "adb_mdns"
 
 
 def test_manifest_and_hacs_metadata() -> None:
-    """Verify manifest.json and hacs.json required fields."""
+    """Verify manifest.json stays pinned to bronze and hacs.json has required fields."""
     manifest = json.loads((INTEGRATION_DIR / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["domain"] == "adb_mdns"
+    assert manifest["quality_scale"] == "bronze"
     assert manifest["config_flow"] is True
     assert manifest["iot_class"] == "local_polling"
     assert manifest["integration_type"] == "device"
@@ -45,9 +52,30 @@ def test_icons_and_quality_scale_files_present() -> None:
     icons = json.loads((INTEGRATION_DIR / "icons.json").read_text(encoding="utf-8"))
     assert "entity" in icons
 
+    qs = yaml.safe_load((INTEGRATION_DIR / "quality_scale.yaml").read_text(encoding="utf-8"))
+    rules = qs["rules"]
+    for key in (
+        "config-flow-test-coverage",
+        "entity-unavailable",
+        "log-when-unavailable",
+        "parallel-updates",
+        "reauthentication-flow",
+        "diagnostics",
+        "discovery-update-info",
+        "reconfiguration-flow",
+        "repair-issues",
+        "stale-devices",
+        "strict-typing",
+    ):
+        assert key in rules
+
 
 def test_parallel_updates_and_platforms_declared() -> None:
-    """Verify PARALLEL_UPDATES guards and expected platforms are declared."""
+    """Verify PARALLEL_UPDATES guards across all 6 platforms."""
     assert MP_PARALLEL_UPDATES == 1
     assert REMOTE_PARALLEL_UPDATES == 1
+    assert BTN_PARALLEL_UPDATES == 1
+    assert SW_PARALLEL_UPDATES == 1
+    assert SENSOR_PARALLEL_UPDATES == 0
+    assert BS_PARALLEL_UPDATES == 0
     assert len(PLATFORMS) == 6

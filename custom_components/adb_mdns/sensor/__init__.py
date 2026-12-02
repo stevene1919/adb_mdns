@@ -29,6 +29,8 @@ from .diagnostic import (
 
 _LOGGER = logging.getLogger(__name__)
 
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -164,6 +166,11 @@ class AndroidTvAdbSessionStatusSensor(AndroidTvAdbEntity, SensorEntity):
     def __init__(self, coordinator: AndroidTvAdbCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{get_entity_unique_id_prefix(entry)}_session_status"
+
+    @property
+    def available(self) -> bool:
+        """Keep session status diagnostic sensor available when device is unreachable."""
+        return True
 
     @property
     def native_value(self) -> str:

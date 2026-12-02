@@ -82,12 +82,27 @@ def async_migrate_device_identifiers(hass: HomeAssistant, entry: AndroidTvAdbCon
         if hasattr(dr, "async_entries_for_config_entry"):
             entries = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
             for dev in entries:
-                new_ids = {(DOMAIN, entry.entry_id)}
+                raw_ids = getattr(dev, "identifiers", None)
+                existing = set(raw_ids) if isinstance(raw_ids, set | list | tuple | frozenset) else set()
+                new_ids = existing | {(DOMAIN, entry.entry_id)}
                 if serial := (entry.data.get("serialno") or getattr(dev, "serial_number", None)):
                     new_ids.add((DOMAIN, serial))
-                dev_reg.async_update_device(dev.id, merge_identifiers=new_ids)
+                if new_ids != existing:
+                    dev_reg.async_update_device(dev.id, new_identifiers=new_ids)
     except Exception as err:
         _LOGGER.debug("Device registry identifier migration skipped or deferred: %s", err)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, config_entry: AndroidTvAdbConfigEntry, device_entry: Any
+) -> bool:
+    """Allow removing a device only if it is no longer the active device for this entry."""
+    raw_ids = getattr(device_entry, "identifiers", None)
+    identifiers = set(raw_ids) if isinstance(raw_ids, set | list | tuple | frozenset) else set()
+    active_identifiers: set[tuple[str, str]] = {(DOMAIN, config_entry.entry_id)}
+    if serial := config_entry.data.get("serialno"):
+        active_identifiers.add((DOMAIN, str(serial)))
+    return not bool(active_identifiers & identifiers)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry) -> bool:

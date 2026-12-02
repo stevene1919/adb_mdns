@@ -44,7 +44,8 @@ if "homeassistant.core" not in sys.modules:
             return None
 
     class ServiceCall:
-        def __init__(self, domain="", service="", data=None, target=None):
+        def __init__(self, hass=None, domain="", service="", data=None, target=None):
+            self.hass = hass
             self.domain = domain
             self.service = service
             self.data = data or {}

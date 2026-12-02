@@ -14,6 +14,7 @@ from custom_components.adb_mdns import (
     PLATFORMS,
     async_migrate_device_identifiers,
     async_migrate_entity_unique_ids,
+    async_remove_config_entry_device,
     async_setup_entry,
     async_unload_entry,
     update_listener,
@@ -257,6 +258,7 @@ async def test_device_identifier_migration_with_entry_serial() -> None:
     mock_dev = MagicMock()
     mock_dev.id = "dev_id_1"
     mock_dev.serial_number = None
+    mock_dev.identifiers = set()
 
     mock_dev_reg = MagicMock()
     mock_dev_reg.async_update_device = MagicMock()
@@ -269,7 +271,7 @@ async def test_device_identifier_migration_with_entry_serial() -> None:
 
         mock_dev_reg.async_update_device.assert_called_once_with(
             "dev_id_1",
-            merge_identifiers={(DOMAIN, "test_entry_id"), (DOMAIN, "DEVICE_SN_999")},
+            new_identifiers={(DOMAIN, "test_entry_id"), (DOMAIN, "DEVICE_SN_999")},
         )
 
 
@@ -283,6 +285,7 @@ async def test_device_identifier_migration_with_dev_serial() -> None:
     mock_dev = MagicMock()
     mock_dev.id = "dev_id_2"
     mock_dev.serial_number = "FALLBACK_SN_123"
+    mock_dev.identifiers = set()
 
     mock_dev_reg = MagicMock()
     mock_dev_reg.async_update_device = MagicMock()
@@ -295,7 +298,7 @@ async def test_device_identifier_migration_with_dev_serial() -> None:
 
         mock_dev_reg.async_update_device.assert_called_once_with(
             "dev_id_2",
-            merge_identifiers={(DOMAIN, "test_entry_id"), (DOMAIN, "FALLBACK_SN_123")},
+            new_identifiers={(DOMAIN, "test_entry_id"), (DOMAIN, "FALLBACK_SN_123")},
         )
 
 
@@ -309,6 +312,7 @@ async def test_device_identifier_migration_without_serial() -> None:
     mock_dev = MagicMock()
     mock_dev.id = "dev_id_3"
     mock_dev.serial_number = None
+    mock_dev.identifiers = set()
 
     mock_dev_reg = MagicMock()
     mock_dev_reg.async_update_device = MagicMock()
@@ -321,8 +325,23 @@ async def test_device_identifier_migration_without_serial() -> None:
 
         mock_dev_reg.async_update_device.assert_called_once_with(
             "dev_id_3",
-            merge_identifiers={(DOMAIN, "test_entry_id")},
+            new_identifiers={(DOMAIN, "test_entry_id")},
         )
+
+
+@pytest.mark.anyio
+async def test_remove_config_entry_device_stale_and_active() -> None:
+    """Allow removing stale devices while rejecting removal of the active device."""
+    hass = _build_hass()
+    entry = _build_mock_entry(entry_id="entry_1", serial="SER_1")
+
+    active_dev = MagicMock()
+    active_dev.identifiers = {(DOMAIN, "entry_1")}
+    assert await async_remove_config_entry_device(hass, entry, active_dev) is False
+
+    stale_dev = MagicMock()
+    stale_dev.identifiers = {(DOMAIN, "old_deleted_entry")}
+    assert await async_remove_config_entry_device(hass, entry, stale_dev) is True
 
 
 @pytest.mark.anyio

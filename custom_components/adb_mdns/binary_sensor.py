@@ -20,6 +20,8 @@ from .entity import AndroidTvAdbEntity, get_entity_unique_id_prefix
 
 _LOGGER = logging.getLogger(__name__)
 
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -52,6 +54,11 @@ class AndroidTvAdbConnectedBinarySensor(AndroidTvAdbEntity, BinarySensorEntity):
     def __init__(self, coordinator: AndroidTvAdbCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{get_entity_unique_id_prefix(entry)}_adb_connected"
+
+    @property
+    def available(self) -> bool:
+        """Keep connectivity diagnostic sensor available when device is unreachable."""
+        return True
 
     @property
     def is_on(self) -> bool:

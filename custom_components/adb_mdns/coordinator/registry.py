@@ -90,7 +90,11 @@ class CoordinatorRegistryMixin:
                     updates["sw_version"] = props["sw_version"]
                 if props.get("serialno") and props["serialno"] != device.serial_number:
                     updates["serial_number"] = props["serialno"]
-                    updates["merge_identifiers"] = {(DOMAIN, prefix), (DOMAIN, props["serialno"])}
+                    raw_ids = getattr(device, "identifiers", None)
+                    existing_ids = set(raw_ids) if isinstance(raw_ids, set | list | tuple | frozenset) else set()
+                    target_ids = existing_ids | {(DOMAIN, prefix), (DOMAIN, props["serialno"])}
+                    if target_ids != existing_ids:
+                        updates["new_identifiers"] = target_ids
                 if props.get("mac"):
                     clean_mac = props["mac"].replace("-", ":").lower()
                     connections = set(device.connections)

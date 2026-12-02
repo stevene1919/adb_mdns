@@ -16,6 +16,8 @@ from .entity import AndroidTvAdbEntity, get_entity_unique_id_prefix
 
 _LOGGER = logging.getLogger(__name__)
 
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

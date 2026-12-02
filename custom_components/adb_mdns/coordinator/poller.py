@@ -48,6 +48,20 @@ _LOGGER = logging.getLogger(__name__)
 class CoordinatorPollerMixin:
     """Mixin implementing the fast-tier poll and coordinator state update."""
 
+    def _log_unavailable(self: Any, reason: str) -> None:
+        """Log unavailability once at WARNING, then downgrade repeats to DEBUG."""
+        if not self._unavailable_logged:
+            _LOGGER.warning("Android TV %s is unavailable: %s", self.host, reason)
+            self._unavailable_logged = True
+        else:
+            _LOGGER.debug("Android TV %s still unavailable: %s", self.host, reason)
+
+    def _log_back_online(self: Any) -> None:
+        """Log recovery once at INFO if the device was previously unavailable."""
+        if self._unavailable_logged:
+            _LOGGER.info("Android TV %s is back online", self.host)
+            self._unavailable_logged = False
+
     async def _async_update_data(self: Any) -> dict[str, Any]:
         """Fetch current state of Android TV via fast ADB poll and periodic slow telemetry."""
         if not self.client.is_connected:
@@ -74,8 +88,10 @@ class CoordinatorPollerMixin:
                     try:
                         await self.client.connect(timeout=6.0)
                     except Exception as retry_err:
+                        self._log_unavailable(f"unreachable at {self.host}:{discovered}")
                         raise UpdateFailed(f"Device offline or unreachable at {self.host}:{discovered}") from retry_err
                 else:
+                    self._log_unavailable(f"unreachable at {self.host}:{self.client.port}")
                     raise UpdateFailed(f"Device offline or unreachable at {self.host}:{self.client.port}") from err
             except AdbAuthError as err:
                 raise ConfigEntryAuthFailed(
@@ -137,6 +153,7 @@ class CoordinatorPollerMixin:
                 data["state"] = MediaPlayerState.OFF
                 self._last_state = MediaPlayerState.OFF
                 self._consecutive_timeouts = 0
+                self._log_back_online()
                 return cast(dict[str, Any], self._merge_cached_telemetry(data))
 
             data["is_on"] = True
@@ -255,15 +272,12 @@ class CoordinatorPollerMixin:
             self._last_app = current_app
             self._last_state = data["state"]
             self._consecutive_timeouts = 0
+            self._log_back_online()
             return data
 
         except AdbTimeoutError as err:
             self._consecutive_timeouts += 1
-            _LOGGER.debug(
-                "Timeout polling Android TV status (%d consecutive): %s",
-                self._consecutive_timeouts,
-                err,
-            )
+            self._log_unavailable(f"timeout polling status ({self._consecutive_timeouts} consecutive): {err}")
             if self._consecutive_timeouts >= 3:
                 _LOGGER.warning(
                     "Disconnecting stale ADB session to %s after %d consecutive timeouts",
@@ -274,6 +288,6 @@ class CoordinatorPollerMixin:
                 await self.client.disconnect()
             raise UpdateFailed(f"Timeout communicating with {self.host}") from err
         except Exception as err:
-            _LOGGER.debug("ADB error polling %s: %s", self.host, err)
+            self._log_unavailable(f"ADB polling failed: {err}")
             await self.client.disconnect()
             raise UpdateFailed(f"ADB polling failed: {err}") from err

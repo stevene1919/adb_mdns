@@ -17,6 +17,8 @@ from .entity import AndroidTvAdbEntity, get_entity_unique_id_prefix
 
 _LOGGER = logging.getLogger(__name__)
 
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -128,6 +130,11 @@ class AndroidTvAdbDebugLoggingSwitch(AndroidTvAdbEntity, SwitchEntity):
     def __init__(self, coordinator: AndroidTvAdbCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator, entry)
         self._attr_unique_id = f"{get_entity_unique_id_prefix(entry)}_debug_logging"
+
+    @property
+    def available(self) -> bool:
+        """Keep debug logging switch available regardless of device connectivity."""
+        return True
 
     @property
     def is_on(self) -> bool:
