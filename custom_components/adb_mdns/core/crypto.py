@@ -75,7 +75,7 @@ def generate_self_signed_cert(
     """Generate a self-signed X.509 certificate for TLS 1.3 client authentication."""
     name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, common_name)])
     now = datetime.datetime.now(datetime.UTC)
-    cert = (
+    return (
         x509.CertificateBuilder()
         .subject_name(name)
         .issuer_name(name)
@@ -85,7 +85,6 @@ def generate_self_signed_cert(
         .not_valid_after(now + datetime.timedelta(days=3650))
         .sign(key, hashes.SHA256())
     )
-    return cert
 
 
 def build_client_ssl_context(key: rsa.RSAPrivateKey) -> ssl.SSLContext:
@@ -121,4 +120,3 @@ def build_client_ssl_context(key: rsa.RSAPrivateKey) -> ssl.SSLContext:
             os.unlink(key_path)
         except Exception:
             pass
-

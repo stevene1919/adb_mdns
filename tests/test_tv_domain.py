@@ -338,8 +338,9 @@ def test_recents_and_health() -> None:
     assert bt["devices"][1]["name"] == "Steven's Pixel Buds Pro 2"
     assert bt["devices"][1]["type"] == "audio"
     assert bt["devices"][1]["connected"] is True
-    assert "content://com.android.tv.settings.accessories.sliceprovider/device/04:00:6E:D1:CF:17" in bluetooth_device_slice_cmd(
-        "04:00:6E:D1:CF:17", "Steven's Pixel Buds Pro 2"
+    assert (
+        "content://com.android.tv.settings.accessories.sliceprovider/device/04:00:6E:D1:CF:17"
+        in bluetooth_device_slice_cmd("04:00:6E:D1:CF:17", "Steven's Pixel Buds Pro 2")
     )
 
 
@@ -375,4 +376,3 @@ def test_pick_media_session_prefers_playing_over_idle_active_same_app() -> None:
     assert chosen is not None
     assert chosen.state == 3
     assert chosen.title == "Cinema Test"
-

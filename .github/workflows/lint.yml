@@ -30,3 +30,26 @@ jobs:
 
       - name: Run Codespell
         uses: codespell-project/actions-codespell@v2
+
+  mypy:
+    name: Run Mypy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "pyproject.toml"
+          version: "latest"
+
+      - name: Set up Python 3.13
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --python 3.13
+
+      - name: Run Mypy
+        run: uv run --python 3.13 mypy custom_components/adb_mdns

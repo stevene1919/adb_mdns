@@ -11,8 +11,11 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResult
-from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+
+try:
+    from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+except ImportError:  # Home Assistant < 2025.2
+    from homeassistant.components.zeroconf import ZeroconfServiceInfo
 
 from .const import (
     CONF_PAIRING_PORT,
@@ -46,7 +49,6 @@ def _is_ip_address(value: str | None) -> bool:
         return False
 
 
-
 class AndroidTvAdbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Android TV ADB."""
 
@@ -70,9 +72,7 @@ class AndroidTvAdbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Create the options flow."""
         return AndroidTvAdbOptionsFlowHandler(config_entry)
 
-    async def async_step_zeroconf(
-        self, discovery_info: ZeroconfServiceInfo
-    ) -> FlowResult:
+    async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> config_entries.ConfigFlowResult:
         """Handle Zeroconf auto-discovery for Android TV ADB."""
         host = discovery_info.host
         port = discovery_info.port
@@ -163,7 +163,6 @@ class AndroidTvAdbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return await self.async_step_pair()
 
-
     async def _async_discover_mdns_ports(self, timeout: float = 3.0) -> None:
         """Query mDNS for both _adb-tls-connect and _adb-tls-pairing ports for self.host."""
         if not self.host or not getattr(self, "hass", None):
@@ -174,7 +173,7 @@ class AndroidTvAdbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if c_port > 0:
             self.connect_port = c_port
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         """Handle manual user setup (Step 1: IP Address)."""
         errors: dict[str, str] = {}
 
@@ -199,13 +198,15 @@ class AndroidTvAdbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema = vol.Schema({vol.Required(CONF_HOST): str})
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
-    async def async_step_reauth(self, entry_data: dict[str, Any]) -> FlowResult:
+    async def async_step_reauth(self, entry_data: dict[str, Any]) -> config_entries.ConfigFlowResult:
         """Handle reauth initiation."""
         self._reauth_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         self.host = entry_data[CONF_HOST]
         return await self.async_step_reauth_confirm()
 
-    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
         """Confirm reauth with a fresh PIN."""
         errors: dict[str, str] = {}
 
@@ -233,7 +234,7 @@ class AndroidTvAdbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     loop = asyncio.get_running_loop()
                     key, pem = await loop.run_in_executor(None, generate_keypair)
                     success = await pair_device(
-                        host=self.host,
+                        host=self.host or "",
                         port=pairing_port,
                         pin=pin,
                         key=key,
@@ -277,7 +278,7 @@ class AndroidTvAdbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             description_placeholders={"host": self.host or ""},
         )
 
-    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         """Handle reconfiguring the IP address or port."""
         reconfigure_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         if not reconfigure_entry:
@@ -302,7 +303,7 @@ class AndroidTvAdbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="reconfigure", data_schema=schema, errors=errors)
 
-    async def async_step_pair(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_pair(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         """Handle 6-digit PIN pairing step (Step 2: PIN and Port confirmation)."""
         errors: dict[str, str] = {}
 
@@ -330,7 +331,7 @@ class AndroidTvAdbConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     loop = asyncio.get_running_loop()
                     key, pem = await loop.run_in_executor(None, generate_keypair)
                     success = await pair_device(
-                        host=self.host,
+                        host=self.host or "",
                         port=pairing_port,
                         pin=pin,
                         key=key,

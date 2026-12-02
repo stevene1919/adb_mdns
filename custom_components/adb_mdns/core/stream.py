@@ -24,5 +24,4 @@ class _AdbStream:
             self.queue.put_nowait(None)
 
 
-
 __all__ = ["_AdbStream"]

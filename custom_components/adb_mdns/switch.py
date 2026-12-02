@@ -147,4 +147,3 @@ class AndroidTvAdbDebugLoggingSwitch(AndroidTvAdbEntity, SwitchEntity):
         _LOGGER.info("Debug logging disabled for custom_components.adb_mdns")
         if getattr(self, "hass", None) is not None:
             self.async_write_ha_state()
-

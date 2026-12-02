@@ -132,7 +132,10 @@ class Spake2:
         self.password_hash = pw_hash
         w = _le(pw_hash) % L
         self.password_scalar = w
-        mask = _mul(M if self.alice else N, w)
+        m_or_n = M if self.alice else N
+        assert m_or_n is not None
+        assert BASE is not None
+        mask = _mul(m_or_n, w)
         msg = _encode(_add(_mul(BASE, self.secret), mask))
         self.my_msg = msg
         return msg
@@ -145,7 +148,9 @@ class Spake2:
         q = _decode(their_msg)
         if q is None:
             raise ValueError("bad pairing message point")
-        unmasked = _add(q, _neg(_mul(N if self.alice else M, self.password_scalar)))
+        n_or_m = N if self.alice else M
+        assert n_or_m is not None
+        unmasked = _add(q, _neg(_mul(n_or_m, self.password_scalar)))
         shared = _encode(_mul(unmasked, self.secret))
 
         sha = hashlib.sha512()

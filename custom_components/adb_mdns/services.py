@@ -161,7 +161,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
 
     async def handle_launch_app(call: ServiceCall) -> None:
-        app = call.data.get(ATTR_APP) or call.data.get(ATTR_APP_ID)
+        app = str(call.data.get(ATTR_APP) or call.data.get(ATTR_APP_ID) or "")
         url = call.data.get(ATTR_URL)
         targets = _resolve_service_targets(hass, call)
         for coord in targets:

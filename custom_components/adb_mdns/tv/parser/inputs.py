@@ -124,7 +124,7 @@ def _cec_devices(text: str) -> list[tuple[str, int, int]]:
 def _cec_for_port(devices: list[tuple[str, int, int]], port: int) -> str:
     on_port = [d for d in devices if d[1] == port or (d[2] > 0 and d[2] >> 12 == port)]
     direct = [d for d in on_port if d[2] & 0x0FFF == 0]
-    chosen = (direct or on_port or [None])[0]
+    chosen = direct[0] if direct else (on_port[0] if on_port else None)
     return chosen[0] if chosen else ""
 
 
@@ -175,32 +175,32 @@ def _parse_tv_inputs(output: str, with_cec: bool) -> list[TvInput]:
         n = int(hw_m.group(1)) if hw_m else None
         info = hw.get(n) if n is not None else None
         lower = input_id.lower()
-        kind: str | None
+        inferred_kind: str | None
         if info:
-            kind = info[0]
+            inferred_kind = info[0]
         elif "hdmi" in lower:
-            kind = "hdmi"
+            inferred_kind = "hdmi"
         elif "composite" in lower or lower.endswith("av") or "/av" in lower:
-            kind = "av"
+            inferred_kind = "av"
         elif "component" in lower:
-            kind = "component"
+            inferred_kind = "component"
         elif "vga" in lower:
-            kind = "vga"
+            inferred_kind = "vga"
         elif n is not None:
-            kind = "other"
+            inferred_kind = "other"
         else:
-            kind = None
-        if kind is None:
+            inferred_kind = None
+        if inferred_kind is None:
             if any(t in lower for t in ("tuner", "dtv", "atsc", "dvb")):
                 tuner = True
             continue
-        if kind == "tuner":
+        if inferred_kind == "tuner":
             tuner = True
             continue
         port = info[1] if info and info[1] > 0 else 0
         if not port and (pm := re.search(r"hdmi_?(\d)", lower)):
             port = int(pm.group(1))
-        raw.append((input_id, kind, port, info[2] if info else None))
+        raw.append((input_id, inferred_kind, port, info[2] if info else None))
 
     if not raw:
         return []

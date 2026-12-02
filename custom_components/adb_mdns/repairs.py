@@ -29,7 +29,7 @@ class AndroidTvAdbRepairFlow(RepairsFlow):
         return self.async_show_form(
             step_id="confirm",
             data_schema=vol.Schema({}),
-            description_placeholders=self.data,
+            description_placeholders={k: str(v) for k, v in (self.data or {}).items()},
         )
 
 

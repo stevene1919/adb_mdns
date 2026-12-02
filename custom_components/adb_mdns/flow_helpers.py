@@ -33,7 +33,6 @@ def parse_serial_from_mdns_name(name: str) -> str | None:
     return None
 
 
-
 async def async_discover_mdns_ports(
     hass: HomeAssistant,
     host: str,
@@ -47,7 +46,7 @@ async def async_discover_mdns_ports(
     connect_port = 0
 
     try:
-        aiozc = zeroconf.async_get_async_zeroconf(hass)
+        aiozc = zeroconf.async_get_async_zeroconf(hass)  # type: ignore[attr-defined]
         if inspect.isawaitable(aiozc):
             aiozc = await aiozc
         if not aiozc or not getattr(aiozc, "zeroconf", None):
@@ -72,13 +71,14 @@ async def async_discover_mdns_ports(
             except Exception:
                 pass
 
+        def _schedule(s: str, n: str) -> None:
+            hass.async_create_task(_inspect(s, n))
+
         def _on_change(*args: Any, **kwargs: Any) -> None:
             st = kwargs.get("service_type") or (args[1] if len(args) > 1 else "")
             nm = kwargs.get("name") or (args[2] if len(args) > 2 else "")
             if st and nm:
-                hass.loop.call_soon_threadsafe(
-                    lambda s=st, n=nm: hass.async_create_task(_inspect(s, n))
-                )
+                hass.loop.call_soon_threadsafe(_schedule, str(st), str(nm))
 
         services_to_query: list[str] = [MDNS_PAIRING_TYPE, MDNS_CONNECT_TYPE]
         browser = AsyncServiceBrowser(aiozc.zeroconf, services_to_query, handlers=[_on_change])

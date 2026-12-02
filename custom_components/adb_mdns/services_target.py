@@ -35,7 +35,8 @@ def _extract_coordinator(entry: Any) -> AndroidTvAdbCoordinator | None:
     if isinstance(runtime_data, dict):
         return runtime_data.get("coordinator")
     if hasattr(runtime_data, "coordinator"):
-        return getattr(runtime_data, "coordinator")
+        coord = getattr(runtime_data, "coordinator", None)
+        return coord if isinstance(coord, AndroidTvAdbCoordinator) else None
     return None
 
 

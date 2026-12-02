@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from homeassistant.components.media_player import MediaPlayerState
 
@@ -54,20 +54,17 @@ from ..tv import (
     volume_set,
 )
 
-if TYPE_CHECKING:
-    from . import AndroidTvAdbCoordinator
-
 _LOGGER = logging.getLogger(__name__)
 
 
 class CoordinatorActionsMixin:
     """Mixin implementing command and control actions on Android TV."""
 
-    async def async_send_key(self: AndroidTvAdbCoordinator, keycode: int) -> None:
+    async def async_send_key(self: Any, keycode: int) -> None:
         """Send an input keyevent code to the TV."""
         await self.client.shell(f"input keyevent {keycode}", timeout=4.0)
 
-    async def async_power_on(self: AndroidTvAdbCoordinator) -> None:
+    async def async_power_on(self: Any) -> None:
         """Wake up the TV using KEY_WAKEUP, custom command, and optional Wake-on-LAN."""
         if self.data:
             self.data["is_on"] = True
@@ -86,7 +83,7 @@ class CoordinatorActionsMixin:
         await asyncio.sleep(0.5)
         await self.async_request_refresh()
 
-    async def async_power_off(self: AndroidTvAdbCoordinator) -> None:
+    async def async_power_off(self: Any) -> None:
         """Put the TV to sleep using KEY_SLEEP or custom command."""
         if self.data:
             self.data["is_on"] = False
@@ -101,7 +98,7 @@ class CoordinatorActionsMixin:
         await asyncio.sleep(0.5)
         await self.async_request_refresh()
 
-    async def async_set_volume_level(self: AndroidTvAdbCoordinator, volume: float) -> None:
+    async def async_set_volume_level(self: Any, volume: float) -> None:
         """Set relative volume level (0.0 to 1.0) with HDMI-CEC fallback."""
         abs_vol = round(volume * self.max_volume)
         cmd = volume_set(abs_vol)
@@ -123,13 +120,13 @@ class CoordinatorActionsMixin:
 
         await self.async_request_refresh()
 
-    async def async_mute_volume(self: AndroidTvAdbCoordinator, mute: bool) -> None:
+    async def async_mute_volume(self: Any, mute: bool) -> None:
         """Idempotently set volume mute state."""
         cmd = volume_adjust("mute" if mute else "unmute")
         await self.client.shell(cmd, timeout=4.0)
         await self.async_request_refresh()
 
-    async def async_launch_app(self: AndroidTvAdbCoordinator, package_or_name: str, url: str | None = None) -> None:
+    async def async_launch_app(self: Any, package_or_name: str, url: str | None = None) -> None:
         """Launch an app package or deep link on the TV."""
         opts = getattr(self.entry, "options", {}) or {}
         custom_apps = opts.get(CONF_APPS, {}) if isinstance(opts, dict) else {}
@@ -175,7 +172,7 @@ class CoordinatorActionsMixin:
         await asyncio.sleep(0.5)
         await self.async_request_refresh()
 
-    async def async_stop_app(self: AndroidTvAdbCoordinator, package_or_name: str) -> None:
+    async def async_stop_app(self: Any, package_or_name: str) -> None:
         """Force-stop an app package and remove its recents stack."""
         pkg = resolve_app(package_or_name, self.installed_apps) or package_or_name
         # Find matching task in recents if present
@@ -186,7 +183,7 @@ class CoordinatorActionsMixin:
         await asyncio.sleep(0.5)
         await self.async_request_refresh()
 
-    async def async_select_input(self: AndroidTvAdbCoordinator, input_id_or_label: str) -> None:
+    async def async_select_input(self: Any, input_id_or_label: str) -> None:
         """Select a hardware input via passthrough URI or keycode fallback."""
         target_input: TvInput | None = None
         for inp in self.inputs:
@@ -213,7 +210,7 @@ class CoordinatorActionsMixin:
         await asyncio.sleep(0.8)
         await self.async_request_refresh()
 
-    async def async_send_text(self: AndroidTvAdbCoordinator, text: str, submit: bool = False) -> None:
+    async def async_send_text(self: Any, text: str, submit: bool = False) -> None:
         """Type text into focused TV text field and optionally hit enter."""
         cmd = input_text(text)
         await self.client.shell(cmd, timeout=5.0)
@@ -221,29 +218,29 @@ class CoordinatorActionsMixin:
             await asyncio.sleep(0.1)
             await self.async_send_key(66)  # KEY_ENTER
 
-    async def async_search(self: AndroidTvAdbCoordinator, query: str, target: str = "global") -> None:
+    async def async_search(self: Any, query: str, target: str = "global") -> None:
         """Search Android TV globally or on YouTube."""
         cmd = search(query, target)
         await self.client.shell(cmd, timeout=5.0)
 
-    async def async_trim_caches(self: AndroidTvAdbCoordinator) -> str:
+    async def async_trim_caches(self: Any) -> str:
         """Trim app caches to reclaim storage."""
         out = await self.client.shell(CMD_TRIM_CACHES, timeout=12.0)
         await self.async_request_refresh()
-        return out.strip()
+        return str(out.strip())
 
-    async def async_start_screensaver(self: AndroidTvAdbCoordinator) -> None:
+    async def async_start_screensaver(self: Any) -> None:
         """Trigger daydream screensaver."""
         await self.client.shell(CMD_START_SCREENSAVER, timeout=5.0)
 
-    async def async_set_setting(self: AndroidTvAdbCoordinator, namespace: str, key: str, value: Any) -> None:
+    async def async_set_setting(self: Any, namespace: str, key: str, value: Any) -> None:
         """Update an Android global/secure/system setting."""
         cmd = settings_put(namespace, key, value)
         await self.client.shell(cmd, timeout=4.0)
         self.settings[key] = str(value)
         await self.async_request_refresh()
 
-    async def async_run_command(self: AndroidTvAdbCoordinator, command: str) -> str:
+    async def async_run_command(self: Any, command: str) -> str:
         """Run an arbitrary ADB command or named key."""
         key_cmd = command.strip()
         code = resolve_key(key_cmd)
@@ -255,18 +252,16 @@ class CoordinatorActionsMixin:
         self.last_adb_response = res.strip() if res else None
         return res
 
-    async def async_reboot(self: AndroidTvAdbCoordinator) -> None:
+    async def async_reboot(self: Any) -> None:
         """Reboot the Android TV."""
         _LOGGER.info("Sending reboot command to Android TV %s", self.host)
         await self.client.shell("reboot", timeout=5.0)
 
-    async def async_screencap(self: AndroidTvAdbCoordinator) -> bytes:
+    async def async_screencap(self: Any) -> bytes:
         """Take a PNG screen capture using exec: service to prevent CRLF corruption."""
-        return await self.client.exec_raw("screencap -p", timeout=10.0)
+        return bytes(await self.client.exec_raw("screencap -p", timeout=10.0))
 
-    def _resolve_bluetooth_device(
-        self: AndroidTvAdbCoordinator, target: str, *, prefer_connected: bool = False
-    ) -> dict[str, Any] | None:
+    def _resolve_bluetooth_device(self: Any, target: str, *, prefer_connected: bool = False) -> dict[str, Any] | None:
         """Resolve a paired Bluetooth device by MAC address, formatted label, or name."""
         devices: list[dict[str, Any]] = []
         if self.bluetooth_info and isinstance(self.bluetooth_info.get("devices"), list):
@@ -289,7 +284,7 @@ class CoordinatorActionsMixin:
                 addr == upper
                 or lower == f"{name} ({addr})".lower()
                 or lower == f"{name} ({short_mac})".lower()
-                or (len(upper) >= 5 and (upper.endswith(f"({addr})") or upper.endswith(f"({short_mac})")))
+                or (len(upper) >= 5 and upper.endswith((f"({addr})", f"({short_mac})")))
             ):
                 return dev
 
@@ -313,13 +308,13 @@ class CoordinatorActionsMixin:
 
         return None
 
-    async def async_pair_bluetooth(self: AndroidTvAdbCoordinator) -> None:
+    async def async_pair_bluetooth(self: Any) -> None:
         """Open the Android TV Bluetooth accessory pairing screen."""
         res = await self.client.shell(CMD_PAIR_BLUETOOTH, timeout=5.0)
         if am_start_failed(res):
             await self.client.shell(CMD_BLUETOOTH_SETTINGS, timeout=5.0)
 
-    async def async_connect_bluetooth(self: AndroidTvAdbCoordinator, target: str) -> None:
+    async def async_connect_bluetooth(self: Any, target: str) -> None:
         """Connect a paired Bluetooth audio/accessory device via the Android TV slice UI."""
         dev = self._resolve_bluetooth_device(target, prefer_connected=False)
         if not dev:
@@ -341,7 +336,7 @@ class CoordinatorActionsMixin:
         await self._async_update_health()
         await self.async_request_refresh()
 
-    async def async_disconnect_bluetooth(self: AndroidTvAdbCoordinator, target: str) -> None:
+    async def async_disconnect_bluetooth(self: Any, target: str) -> None:
         """Disconnect a connected Bluetooth device via the Android TV slice UI."""
         dev = self._resolve_bluetooth_device(target, prefer_connected=True)
         if not dev:

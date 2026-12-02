@@ -6,7 +6,6 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.data_entry_flow import FlowResult
 
 from .const import (
     CONF_ENABLE_CEC_NAMES,
@@ -54,14 +53,14 @@ class AndroidTvAdbOptionsFlowHandler(config_entries.OptionsFlow):
                 entry = None
         return entry
 
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         """Manage the options menu."""
         return self.async_show_menu(
             step_id="init",
             menu_options=["sources", "polling", "controls"],
         )
 
-    async def async_step_sources(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_sources(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         """Configure sources and application visibility."""
         entry = self._entry
         options = getattr(entry, "options", {}) or {}
@@ -91,7 +90,7 @@ class AndroidTvAdbOptionsFlowHandler(config_entries.OptionsFlow):
         )
         return self.async_show_form(step_id="sources", data_schema=schema)
 
-    async def async_step_polling(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_polling(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         """Configure polling intervals and screen capture telemetry."""
         entry = self._entry
         options = getattr(entry, "options", {}) or {}
@@ -117,7 +116,7 @@ class AndroidTvAdbOptionsFlowHandler(config_entries.OptionsFlow):
         )
         return self.async_show_form(step_id="polling", data_schema=schema)
 
-    async def async_step_controls(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+    async def async_step_controls(self, user_input: dict[str, Any] | None = None) -> config_entries.ConfigFlowResult:
         """Configure remote controls, volume fallback, and Wake-on-LAN."""
         entry = self._entry
         options = getattr(entry, "options", {}) or {}

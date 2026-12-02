@@ -48,9 +48,7 @@ def _make_coord(options: dict | None = None) -> tuple[AndroidTvAdbCoordinator, M
 @pytest.mark.anyio
 async def test_fast_poll_schedules_slow_tasks_in_background() -> None:
     """Fast poll returns immediately without awaiting health, apps, or screencap inline."""
-    coord, _entry, client = _make_coord(
-        {CONF_HEALTH_INTERVAL: 60, CONF_SCREENCAP_INTERVAL: 30}
-    )
+    coord, _entry, client = _make_coord({CONF_HEALTH_INTERVAL: 60, CONF_SCREENCAP_INTERVAL: 30})
     coord._last_health_time = 0.0
     coord._last_screencap_time = 0.0
     coord.installed_apps = []

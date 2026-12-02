@@ -191,10 +191,7 @@ async def test_launch_app_caching_and_optimistic_update() -> None:
     await coord.async_launch_app("netflix")
     assert coord.data["current_app"] == "com.netflix.ninja"
     assert coord.data["app_name"] == "Netflix"
-    assert (
-        coord._launch_component_cache.get("com.netflix.ninja")
-        == "com.netflix.ninja/com.netflix.ninja.MainActivity"
-    )
+    assert coord._launch_component_cache.get("com.netflix.ninja") == "com.netflix.ninja/com.netflix.ninja.MainActivity"
     assert coord.async_set_updated_data.called
 
     # Second launch uses cached component directly (no resolve-activity shell command)

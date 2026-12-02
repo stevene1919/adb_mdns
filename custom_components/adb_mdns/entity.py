@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
@@ -16,7 +18,7 @@ def get_entity_unique_id_prefix(entry: ConfigEntry) -> str:
     entry_id = getattr(entry, "entry_id", None)
     if isinstance(entry_id, str) and entry_id:
         return entry_id
-    if hasattr(entry, "data") and isinstance(entry.data, dict) and entry.data.get(CONF_HOST):
+    if hasattr(entry, "data") and isinstance(entry.data, Mapping) and entry.data.get(CONF_HOST):
         return str(entry.data[CONF_HOST])
     return "adb_tv"
 

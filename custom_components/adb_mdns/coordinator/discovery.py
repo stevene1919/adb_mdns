@@ -5,16 +5,13 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from homeassistant.components import zeroconf
 from zeroconf.asyncio import AsyncServiceBrowser
 
 from ..const import CONF_HOST, CONF_PORT, CONF_SERIALNO
 from ..flow_helpers import parse_serial_from_mdns_name
-
-if TYPE_CHECKING:
-    from . import AndroidTvAdbCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,11 +21,11 @@ MDNS_CONNECT_TYPE = "_adb-tls-connect._tcp.local."
 class CoordinatorDiscoveryMixin:
     """Mixin providing mDNS port discovery and active port tracking."""
 
-    async def async_discover_port(self: AndroidTvAdbCoordinator, timeout: float = 2.5) -> int:
+    async def async_discover_port(self: Any, timeout: float = 2.5) -> int:
         """Discover the active TLS connect port via mDNS (_adb-tls-connect._tcp.local.)."""
         _LOGGER.debug("Attempting to auto-discover TLS connect port for %s", self.host)
         try:
-            aiozc = zeroconf.async_get_async_zeroconf(self.hass)
+            aiozc = zeroconf.async_get_async_zeroconf(self.hass)  # type: ignore[attr-defined]
             if inspect.isawaitable(aiozc):
                 aiozc = await aiozc
             if not aiozc or not getattr(aiozc, "zeroconf", None):
@@ -37,15 +34,14 @@ class CoordinatorDiscoveryMixin:
             discovered_event = asyncio.Event()
             found_port: list[int] = []
 
+            def _schedule(s: str, n: str) -> None:
+                self.hass.async_create_task(self._check_service(aiozc, s, n, found_port, discovered_event))
+
             def on_service_change(*args: Any, **kwargs: Any) -> None:
                 st = kwargs.get("service_type") or (args[1] if len(args) > 1 else "")
                 nm = kwargs.get("name") or (args[2] if len(args) > 2 else "")
                 if st and nm:
-                    self.hass.loop.call_soon_threadsafe(
-                        lambda s=st, n=nm: self.hass.async_create_task(
-                            self._check_service(aiozc, s, n, found_port, discovered_event)
-                        )
-                    )
+                    self.hass.loop.call_soon_threadsafe(_schedule, str(st), str(nm))
 
             browser = AsyncServiceBrowser(
                 aiozc.zeroconf,
@@ -68,7 +64,7 @@ class CoordinatorDiscoveryMixin:
         return 0
 
     async def _check_service(
-        self: AndroidTvAdbCoordinator,
+        self: Any,
         aiozc: Any,
         service_type: str,
         name: str,
@@ -111,9 +107,7 @@ class CoordinatorDiscoveryMixin:
         except Exception as err:
             _LOGGER.debug("Error checking service %s: %s", name, err)
 
-    async def _handle_zeroconf_update(
-        self: AndroidTvAdbCoordinator, aiozc: Any, service_type: str, name: str
-    ) -> None:
+    async def _handle_zeroconf_update(self: Any, aiozc: Any, service_type: str, name: str) -> None:
         """Handle incoming Zeroconf record update for dynamic IP/port tracking."""
         try:
             info = await aiozc.async_get_service_info(service_type, name, timeout=2000)

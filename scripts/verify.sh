@@ -17,16 +17,25 @@ fi
 
 echo "==> 🔤 Running Codespell spellchecker..."
 if [ -n "$VENV_BIN" ] && [ -f "$VENV_BIN/codespell" ]; then
-  "$VENV_BIN/codespell" --skip="./.git/*,./.pytest_cache/*,./.ruff_cache/*,*.png,*.pem,*.key,./custom_components/adb_mdns/translations/*" -L "hass,dpad,recents,ime,spake,spake2,boringssl,wrte,ser,avod"
+  "$VENV_BIN/codespell"
 elif command -v codespell &> /dev/null; then
-  codespell --skip="./.git/*,./.pytest_cache/*,./.ruff_cache/*,*.png,*.pem,*.key,./custom_components/adb_mdns/translations/*" -L "hass,dpad,recents,ime,spake,spake2,boringssl,wrte,ser,avod"
+  codespell
 fi
 
-echo "==> 🔍 Running Ruff linter..."
+echo "==> 🔍 Running Ruff linter and format check..."
 if [ -n "$VENV_BIN" ] && [ -f "$VENV_BIN/ruff" ]; then
+  "$VENV_BIN/ruff" format --check custom_components/ tests/
   "$VENV_BIN/ruff" check .
 elif command -v ruff &> /dev/null; then
+  ruff format --check custom_components/ tests/
   ruff check .
+fi
+
+echo "==> 📐 Running Mypy static type checker..."
+if [ -n "$VENV_BIN" ] && [ -f "$VENV_BIN/mypy" ]; then
+  "$VENV_BIN/mypy" custom_components/adb_mdns
+elif command -v mypy &> /dev/null; then
+  mypy custom_components/adb_mdns
 fi
 
 echo "==> 🧪 Running Pytest suite with coverage..."

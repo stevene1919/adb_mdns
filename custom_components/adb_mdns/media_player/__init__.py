@@ -91,7 +91,8 @@ class AndroidTvAdbMediaPlayer(
     def state(self) -> MediaPlayerState:
         """Return the current playback/power state."""
         if self.coordinator.data:
-            return self.coordinator.data.get("state", MediaPlayerState.OFF)
+            val = self.coordinator.data.get("state", MediaPlayerState.OFF)
+            return val if isinstance(val, MediaPlayerState) else MediaPlayerState(val)
         return MediaPlayerState.OFF
 
     @property
@@ -115,7 +116,7 @@ class AndroidTvAdbMediaPlayer(
         if not self.coordinator.data:
             return None
         if hdmi := self.coordinator.data.get("hdmi_input"):
-            return hdmi
+            return str(hdmi)
         return self.app_name
 
     def _paired_audio_bluetooth_devices(self) -> list[dict[str, Any]]:
@@ -146,9 +147,9 @@ class AndroidTvAdbMediaPlayer(
         """Return the current active audio output / Bluetooth headphone."""
         for d in self._paired_audio_bluetooth_devices():
             if d.get("connected"):
-                return d["label"]
+                return str(d["label"])
         if self.coordinator.data and (out := self.coordinator.data.get("audio_output")):
-            return out
+            return str(out)
         return "TV Speaker" if self.coordinator.is_tv_panel else "HDMI"
 
     @property
@@ -175,7 +176,9 @@ class AndroidTvAdbMediaPlayer(
         # 2. Installed applications
         if self.entry.options.get(CONF_INCLUDE_APPS_IN_SOURCES, DEFAULT_INCLUDE_APPS_IN_SOURCES):
             exclude_unnamed = self.entry.options.get(CONF_EXCLUDE_UNNAMED_APPS, DEFAULT_EXCLUDE_UNNAMED_APPS)
-            include_launcher = self.entry.options.get(CONF_INCLUDE_LAUNCHER_IN_SOURCES, DEFAULT_INCLUDE_LAUNCHER_IN_SOURCES)
+            include_launcher = self.entry.options.get(
+                CONF_INCLUDE_LAUNCHER_IN_SOURCES, DEFAULT_INCLUDE_LAUNCHER_IN_SOURCES
+            )
             custom_apps = self.entry.options.get(CONF_APPS, {})
 
             app_packages = set(self.coordinator.installed_apps or list(APPS.keys()))

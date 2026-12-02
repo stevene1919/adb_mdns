@@ -156,7 +156,7 @@ class AndroidTvAdbOpenAppsSensor(AndroidTvAdbEntity, SensorEntity):
     @property
     def native_value(self) -> int:
         if self.coordinator.data:
-            return self.coordinator.data.get("open_apps_count", 0)
+            return int(self.coordinator.data.get("open_apps_count", 0))
         return 0
 
     @property

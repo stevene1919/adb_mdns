@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, Any
+from typing import Any, cast
 
 from ..const import CONF_MAC, DOMAIN
 from ..tv import (
@@ -14,16 +14,13 @@ from ..tv import (
     parse_packages,
 )
 
-if TYPE_CHECKING:
-    from . import AndroidTvAdbCoordinator
-
 _LOGGER = logging.getLogger(__name__)
 
 
 class CoordinatorRegistryMixin:
     """Mixin providing device properties, registry updates, and installed apps discovery."""
 
-    async def async_fetch_device_properties(self: AndroidTvAdbCoordinator) -> dict[str, str]:
+    async def async_fetch_device_properties(self: Any) -> dict[str, str]:
         """Fetch hardware and firmware properties safely with key-value parser."""
         try:
             out = await self.client.shell(CMD_DEVICE_PROPERTIES, timeout=8.0)
@@ -60,9 +57,9 @@ class CoordinatorRegistryMixin:
             self.async_update_device_registry()
         except Exception as err:
             _LOGGER.debug("Could not fetch device properties: %s", err)
-        return self.device_properties
+        return cast(dict[str, str], self.device_properties)
 
-    def async_update_device_registry(self: AndroidTvAdbCoordinator) -> None:
+    def async_update_device_registry(self: Any) -> None:
         """Update the device registry with dynamic properties."""
         try:
             from homeassistant.helpers import device_registry as dr
@@ -105,7 +102,7 @@ class CoordinatorRegistryMixin:
         except Exception as err:
             _LOGGER.debug("Device registry update deferred for %s: %s", self.host, err)
 
-    async def async_refresh_installed_apps(self: AndroidTvAdbCoordinator) -> list[str]:
+    async def async_refresh_installed_apps(self: Any) -> list[str]:
         """Fetch list of installed packages on the TV."""
         try:
             out = await self.client.shell(CMD_LIST_PACKAGES, timeout=6.0)
@@ -119,4 +116,4 @@ class CoordinatorRegistryMixin:
                 _LOGGER.info("Discovered %d installed apps on %s", len(packages), self.host)
         except Exception as err:
             _LOGGER.debug("Could not fetch installed packages: %s", err)
-        return self.installed_apps
+        return cast(list[str], self.installed_apps)

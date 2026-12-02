@@ -163,7 +163,6 @@ async def test_connect_lock_serializes_concurrent_calls(adb_client):
         assert real_connect_count == 1
         assert adb_client.is_connected
 
-
     await adb_client.disconnect()
 
 
@@ -206,7 +205,3 @@ async def test_read_stream_enforces_total_deadline(adb_client):
             await adb_client._read_stream(stream, timeout=0.08)
         mock_send.assert_awaited_once_with(CLSE, 1, 100, b"")
     await trickler
-
-
-
-

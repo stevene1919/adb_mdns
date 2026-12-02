@@ -37,6 +37,7 @@ CMD_DEVICE_PROPERTIES = "; ".join(
 
 CMD_LIST_PACKAGES = "pm list packages -3 2>/dev/null"
 
+
 def build_status_poll_command(is_tv: bool = True) -> str:
     """Build fast status poll command string."""
     parts = [
@@ -45,7 +46,7 @@ def build_status_poll_command(is_tv: bool = True) -> str:
             "ACT",
             "act=$(dumpsys activity activities | grep -m2 -E 'mResumedActivity|topResumedActivity'); "
             'echo "$act"; '
-            'if [ -z "$act" ]; then echo \'##WIN\'; dumpsys window | grep -m1 mCurrentFocus; fi',
+            "if [ -z \"$act\" ]; then echo '##WIN'; dumpsys window | grep -m1 mCurrentFocus; fi",
         ),
         _section(
             "MEDIA",

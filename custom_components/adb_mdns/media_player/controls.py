@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from homeassistant.components.media_player import (
     MediaClass,
@@ -26,14 +26,11 @@ from ..const import (
 )
 from ..tv import APPS, app_name, app_thumbnail
 
-if TYPE_CHECKING:
-    from . import AndroidTvAdbMediaPlayer
-
 
 class AndroidTvAdbMediaPlayerControlsMixin:
     """Mixin implementing player actions, volume, source selection, and media browse."""
 
-    async def async_get_media_image(self: AndroidTvAdbMediaPlayer) -> tuple[bytes | None, str | None]:
+    async def async_get_media_image(self: Any) -> tuple[bytes | None, str | None]:
         """Serve screen capture image data."""
         if self.coordinator.data and (img := self.coordinator.data.get("screencap_bytes")):
             self._last_image_data = img
@@ -42,64 +39,62 @@ class AndroidTvAdbMediaPlayerControlsMixin:
             return self._last_image_data, "image/png"
         return None, None
 
-    async def async_turn_on(self: AndroidTvAdbMediaPlayer) -> None:
+    async def async_turn_on(self: Any) -> None:
         """Turn on the TV."""
         await self.coordinator.async_power_on()
 
-    async def async_turn_off(self: AndroidTvAdbMediaPlayer) -> None:
+    async def async_turn_off(self: Any) -> None:
         """Turn off the TV."""
         await self.coordinator.async_power_off()
 
-    async def _async_send_key_and_refresh(
-        self: AndroidTvAdbMediaPlayer, keycode: int, delay: float = 0.3
-    ) -> None:
+    async def _async_send_key_and_refresh(self: Any, keycode: int, delay: float = 0.3) -> None:
         """Send a keycode, pause briefly for Android state to settle, and refresh."""
         await self.coordinator.async_send_key(keycode)
         if delay > 0:
             await asyncio.sleep(delay)
         await self.coordinator.async_request_refresh()
 
-    async def async_volume_up(self: AndroidTvAdbMediaPlayer) -> None:
+    async def async_volume_up(self: Any) -> None:
         """Step volume up."""
         await self._async_send_key_and_refresh(KEY_VOLUME_UP)
 
-    async def async_volume_down(self: AndroidTvAdbMediaPlayer) -> None:
+    async def async_volume_down(self: Any) -> None:
         """Step volume down."""
         await self._async_send_key_and_refresh(KEY_VOLUME_DOWN)
 
-    async def async_set_volume_level(self: AndroidTvAdbMediaPlayer, volume: float) -> None:
+    async def async_set_volume_level(self: Any, volume: float) -> None:
         """Set relative volume level (0.0 to 1.0)."""
         await self.coordinator.async_set_volume_level(volume)
 
-    async def async_mute_volume(self: AndroidTvAdbMediaPlayer, mute: bool) -> None:
+    async def async_mute_volume(self: Any, mute: bool) -> None:
         """Mute / Unmute volume."""
         await self.coordinator.async_mute_volume(mute)
 
-    async def async_media_play(self: AndroidTvAdbMediaPlayer) -> None:
+    async def async_media_play(self: Any) -> None:
         """Send play command."""
         await self._async_send_key_and_refresh(KEY_PLAY)
 
-    async def async_media_pause(self: AndroidTvAdbMediaPlayer) -> None:
+    async def async_media_pause(self: Any) -> None:
         """Send pause command."""
         await self._async_send_key_and_refresh(KEY_PAUSE)
 
-    async def async_media_play_pause(self: AndroidTvAdbMediaPlayer) -> None:
+    async def async_media_play_pause(self: Any) -> None:
         """Send play/pause toggle."""
         await self._async_send_key_and_refresh(KEY_MEDIA_PLAY_PAUSE)
 
-    async def async_media_stop(self: AndroidTvAdbMediaPlayer) -> None:
+    async def async_media_stop(self: Any) -> None:
         """Send media stop."""
         await self._async_send_key_and_refresh(KEY_MEDIA_STOP)
 
-    async def async_media_next_track(self: AndroidTvAdbMediaPlayer) -> None:
+    async def async_media_next_track(self: Any) -> None:
         """Send next track."""
         await self._async_send_key_and_refresh(KEY_MEDIA_NEXT)
 
-    async def async_media_previous_track(self: AndroidTvAdbMediaPlayer) -> None:
+    async def async_media_previous_track(self: Any) -> None:
         """Send previous track."""
         await self._async_send_key_and_refresh(KEY_MEDIA_PREVIOUS)
 
-    async def async_select_sound_mode(self: AndroidTvAdbMediaPlayer, sound_mode: str) -> None:
+    async def async_select_sound_mode(self: Any, sound_mode: str) -> None:
         """Select audio output mode or connect/disconnect a paired Bluetooth headphone."""
         if sound_mode in ("HDMI", "TV Speaker", "Optical / S/PDIF", "USB Audio"):
             for dev in self._paired_audio_bluetooth_devices():
@@ -109,7 +104,7 @@ class AndroidTvAdbMediaPlayerControlsMixin:
 
         await self.coordinator.async_connect_bluetooth(sound_mode)
 
-    async def async_select_source(self: AndroidTvAdbMediaPlayer, source: str) -> None:
+    async def async_select_source(self: Any, source: str) -> None:
         """Select input source or stop app (if prefixed with '!')."""
         if source.startswith("!"):
             raw_source = source[1:].strip()
@@ -124,9 +119,7 @@ class AndroidTvAdbMediaPlayerControlsMixin:
 
         await self.coordinator.async_launch_app(source)
 
-    async def async_play_media(
-        self: AndroidTvAdbMediaPlayer, media_type: MediaType | str, media_id: str, **kwargs: Any
-    ) -> None:
+    async def async_play_media(self: Any, media_type: MediaType | str, media_id: str, **kwargs: Any) -> None:
         """Play media or launch app / deep-link URL / numeric channel."""
         if media_type in (MediaType.CHANNEL, "channel"):
             if not media_id.isnumeric():
@@ -147,7 +140,7 @@ class AndroidTvAdbMediaPlayerControlsMixin:
             await self.coordinator.async_launch_app(media_id)
 
     async def async_browse_media(
-        self: AndroidTvAdbMediaPlayer,
+        self: Any,
         media_content_type: str | None = None,
         media_content_id: str | None = None,
     ) -> BrowseMedia:
@@ -156,7 +149,11 @@ class AndroidTvAdbMediaPlayerControlsMixin:
         children = []
 
         opts = getattr(self.entry, "options", {}) or {}
-        exclude_unnamed = opts.get(CONF_EXCLUDE_UNNAMED_APPS, DEFAULT_EXCLUDE_UNNAMED_APPS) if isinstance(opts, dict) else DEFAULT_EXCLUDE_UNNAMED_APPS
+        exclude_unnamed = (
+            opts.get(CONF_EXCLUDE_UNNAMED_APPS, DEFAULT_EXCLUDE_UNNAMED_APPS)
+            if isinstance(opts, dict)
+            else DEFAULT_EXCLUDE_UNNAMED_APPS
+        )
         custom_apps = opts.get(CONF_APPS, {}) if isinstance(opts, dict) else {}
 
         for pkg in sorted(installed):
@@ -165,7 +162,7 @@ class AndroidTvAdbMediaPlayerControlsMixin:
                 continue
             children.append(
                 BrowseMedia(
-                    title=friendly_name,
+                    title=friendly_name or pkg,
                     media_class=MediaClass.APP,
                     media_content_id=pkg,
                     media_content_type=MediaType.APP,

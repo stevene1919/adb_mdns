@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, Any
+from typing import Any, cast
 
 from homeassistant.components.media_player import MediaPlayerState
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -42,16 +42,13 @@ from ..tv import (
     split_sections,
 )
 
-if TYPE_CHECKING:
-    from . import AndroidTvAdbCoordinator
-
 _LOGGER = logging.getLogger(__name__)
 
 
 class CoordinatorPollerMixin:
     """Mixin implementing the fast-tier poll and coordinator state update."""
 
-    async def _async_update_data(self: AndroidTvAdbCoordinator) -> dict[str, Any]:
+    async def _async_update_data(self: Any) -> dict[str, Any]:
         """Fetch current state of Android TV via fast ADB poll and periodic slow telemetry."""
         if not self.client.is_connected:
             if self.client.port <= 0:
@@ -81,7 +78,9 @@ class CoordinatorPollerMixin:
                 else:
                     raise UpdateFailed(f"Device offline or unreachable at {self.host}:{self.client.port}") from err
             except AdbAuthError as err:
-                raise ConfigEntryAuthFailed("Device rejected connection: pairing may have been revoked or expired") from err
+                raise ConfigEntryAuthFailed(
+                    "Device rejected connection: pairing may have been revoked or expired"
+                ) from err
 
         # Deferred device properties check (rate-limited to avoid repeating on every poll)
         if not self.device_properties.get("sw_version") or not self.device_properties.get("model"):
@@ -138,7 +137,7 @@ class CoordinatorPollerMixin:
                 data["state"] = MediaPlayerState.OFF
                 self._last_state = MediaPlayerState.OFF
                 self._consecutive_timeouts = 0
-                return self._merge_cached_telemetry(data)
+                return cast(dict[str, Any], self._merge_cached_telemetry(data))
 
             data["is_on"] = True
             data["state"] = MediaPlayerState.IDLE

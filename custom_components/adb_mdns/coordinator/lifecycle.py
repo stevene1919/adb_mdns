@@ -8,7 +8,7 @@ import inspect
 import logging
 import time
 from collections.abc import Coroutine
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from homeassistant.components import zeroconf
 from zeroconf.asyncio import AsyncServiceBrowser
@@ -35,16 +35,17 @@ from ..tv import (
 )
 from .discovery import MDNS_CONNECT_TYPE
 
-if TYPE_CHECKING:
-    from . import AndroidTvAdbCoordinator
-
 _LOGGER = logging.getLogger(__name__)
 
 
 class CoordinatorLifecycleMixin:
     """Mixin implementing setup, unload, initial background loading, and health poll."""
 
-    async def _async_initial_background_load(self: AndroidTvAdbCoordinator) -> None:
+    _browser: AsyncServiceBrowser | None
+    _last_cpu_times: tuple[int, int] | None
+    _last_screencap_hash: str | None
+
+    async def _async_initial_background_load(self: Any) -> None:
         """Asynchronously load device properties, installed apps, and initial health telemetry in background."""
         try:
             if not self.client.is_connected:
@@ -57,7 +58,7 @@ class CoordinatorLifecycleMixin:
         except Exception as err:
             _LOGGER.debug("Background initial load deferred for %s: %s", self.host, err)
 
-    async def async_setup(self: AndroidTvAdbCoordinator) -> None:
+    async def async_setup(self: Any) -> None:
         """Set up dynamic mDNS listener to track changing TLS connect ports and load device info."""
         if self.client.port <= 0:
             discovered = await self.async_discover_port()
@@ -83,19 +84,20 @@ class CoordinatorLifecycleMixin:
             _LOGGER.debug("Initial setup connection deferred: %s", err)
 
         try:
-            aiozc = zeroconf.async_get_async_zeroconf(self.hass)
+            aiozc = zeroconf.async_get_async_zeroconf(self.hass)  # type: ignore[attr-defined]
             if inspect.isawaitable(aiozc):
                 aiozc = await aiozc
             if not aiozc or not getattr(aiozc, "zeroconf", None):
                 return
 
+            def _schedule(s: str, n: str) -> None:
+                self.hass.async_create_task(self._handle_zeroconf_update(aiozc, s, n))
+
             def service_updated(*args: Any, **kwargs: Any) -> None:
                 st = kwargs.get("service_type") or (args[1] if len(args) > 1 else "")
                 nm = kwargs.get("name") or (args[2] if len(args) > 2 else "")
                 if st and nm:
-                    self.hass.loop.call_soon_threadsafe(
-                        lambda s=st, n=nm: self.hass.async_create_task(self._handle_zeroconf_update(aiozc, s, n))
-                    )
+                    self.hass.loop.call_soon_threadsafe(_schedule, str(st), str(nm))
 
             self._browser = AsyncServiceBrowser(
                 aiozc.zeroconf,
@@ -107,7 +109,7 @@ class CoordinatorLifecycleMixin:
             _LOGGER.debug("Could not attach zeroconf listener: %s", err)
 
     def _spawn_background_task(
-        self: AndroidTvAdbCoordinator,
+        self: Any,
         coro: Coroutine[Any, Any, Any],
         name: str,
     ) -> asyncio.Task[Any] | None:
@@ -123,7 +125,7 @@ class CoordinatorLifecycleMixin:
         coro.close()
         return None
 
-    async def async_unload(self: AndroidTvAdbCoordinator) -> None:
+    async def async_unload(self: Any) -> None:
         """Cancel background tasks, browser, and disconnect client."""
         for attr in ("_initial_load_task", "_health_task", "_apps_task", "_screencap_task"):
             task = getattr(self, attr, None)
@@ -135,7 +137,7 @@ class CoordinatorLifecycleMixin:
                     pass
             setattr(self, attr, None)
 
-        if self._browser:
+        if self._browser is not None:
             try:
                 await self._browser.async_cancel()
             except Exception:
@@ -143,7 +145,7 @@ class CoordinatorLifecycleMixin:
             self._browser = None
         await self.client.disconnect()
 
-    def _merge_cached_telemetry(self: AndroidTvAdbCoordinator, data: dict[str, Any]) -> dict[str, Any]:
+    def _merge_cached_telemetry(self: Any, data: dict[str, Any]) -> dict[str, Any]:
         """Populate data dict with cached slow-tier telemetry and screencap fields."""
         if self.thermal_state:
             data["temperature"] = self.thermal_state.max_temperature
@@ -169,7 +171,7 @@ class CoordinatorLifecycleMixin:
         data["screencap_hash"] = self._last_screencap_hash
         return data
 
-    def async_schedule_health_update(self: AndroidTvAdbCoordinator) -> None:
+    def async_schedule_health_update(self: Any) -> None:
         """Schedule a single-flight background health telemetry poll."""
         if self._health_task and not self._health_task.done():
             return
@@ -181,7 +183,7 @@ class CoordinatorLifecycleMixin:
 
         self._health_task = self._spawn_background_task(_runner(), f"{self.entry.title}_health")
 
-    def async_schedule_installed_apps_refresh(self: AndroidTvAdbCoordinator) -> None:
+    def async_schedule_installed_apps_refresh(self: Any) -> None:
         """Schedule a single-flight background installed apps refresh."""
         if self._apps_task and not self._apps_task.done():
             return
@@ -192,7 +194,7 @@ class CoordinatorLifecycleMixin:
 
         self._apps_task = self._spawn_background_task(_runner(), f"{self.entry.title}_apps")
 
-    def async_schedule_screencap(self: AndroidTvAdbCoordinator) -> None:
+    def async_schedule_screencap(self: Any) -> None:
         """Schedule a single-flight background screencap without blocking fast polls."""
         if self._screencap_task and not self._screencap_task.done():
             return
@@ -218,7 +220,7 @@ class CoordinatorLifecycleMixin:
 
         self._screencap_task = self._spawn_background_task(_runner(), f"{self.entry.title}_screencap")
 
-    async def _async_update_health(self: AndroidTvAdbCoordinator) -> None:
+    async def _async_update_health(self: Any) -> None:
         """Slow-tier telemetry and health poll."""
         enable_cec = self.entry.options.get(CONF_ENABLE_CEC_NAMES, DEFAULT_ENABLE_CEC_NAMES)
         cmd = build_health_command(include_inputs=True)

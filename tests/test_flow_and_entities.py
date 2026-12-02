@@ -248,18 +248,9 @@ async def test_parse_serial_from_mdns_name() -> None:
     """Test extracting device hardware serial from mDNS service instance names."""
     from custom_components.adb_mdns.flow_helpers import parse_serial_from_mdns_name
 
-    assert (
-        parse_serial_from_mdns_name("adb-18031HFDD3DFD9-g7eYia._adb-tls-connect._tcp.local.")
-        == "18031HFDD3DFD9"
-    )
-    assert (
-        parse_serial_from_mdns_name("adb-18031HFDD3DFD9._adb-tls-pairing._tcp.local.")
-        == "18031HFDD3DFD9"
-    )
-    assert (
-        parse_serial_from_mdns_name("adb-emulator-5554-abc123._adb-tls-connect._tcp.local.")
-        == "emulator-5554"
-    )
+    assert parse_serial_from_mdns_name("adb-18031HFDD3DFD9-g7eYia._adb-tls-connect._tcp.local.") == "18031HFDD3DFD9"
+    assert parse_serial_from_mdns_name("adb-18031HFDD3DFD9._adb-tls-pairing._tcp.local.") == "18031HFDD3DFD9"
+    assert parse_serial_from_mdns_name("adb-emulator-5554-abc123._adb-tls-connect._tcp.local.") == "emulator-5554"
     assert parse_serial_from_mdns_name("unrelated-service._tcp.local.") is None
     assert parse_serial_from_mdns_name("") is None
 
@@ -267,7 +258,10 @@ async def test_parse_serial_from_mdns_name() -> None:
 @pytest.mark.anyio
 async def test_config_flow_zeroconf_discovery_new_device() -> None:
     """Test Zeroconf discovery of a brand new Android TV device."""
-    from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+    try:
+        from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+    except ImportError:
+        from homeassistant.components.zeroconf import ZeroconfServiceInfo
 
     flow = AndroidTvAdbConfigFlow()
     flow.hass = MagicMock()
@@ -301,7 +295,10 @@ async def test_config_flow_zeroconf_discovery_new_device() -> None:
 @pytest.mark.anyio
 async def test_config_flow_zeroconf_discovery_existing_device_dhcp_update() -> None:
     """Test Zeroconf discovery updates IP and reloads when device gets a new DHCP address."""
-    from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+    try:
+        from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+    except ImportError:
+        from homeassistant.components.zeroconf import ZeroconfServiceInfo
 
     flow = AndroidTvAdbConfigFlow()
     hass = MagicMock()
@@ -443,5 +440,3 @@ async def test_coordinator_zeroconf_runtime_ip_update() -> None:
     client.disconnect.assert_called_once()
     coord.async_request_refresh.assert_called_once()
     hass.config_entries.async_update_entry.assert_called()
-
-

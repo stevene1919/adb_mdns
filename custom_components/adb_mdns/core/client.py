@@ -90,9 +90,10 @@ class AndroidTvAdbClient:
                 raise AdbConnectionError(f"Failed to connect to {self.host}:{self.port}: {err}") from err
 
             try:
-                sock = self._writer.get_extra_info("socket")
-                if sock is not None:
-                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+                if self._writer is not None:
+                    sock = self._writer.get_extra_info("socket")
+                    if sock is not None:
+                        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
             except (OSError, AttributeError):
                 pass
 
@@ -107,6 +108,8 @@ class AndroidTvAdbClient:
                     if self._ssl_ctx is None:
                         loop = asyncio.get_running_loop()
                         self._ssl_ctx = await loop.run_in_executor(None, self._build_ssl_context)
+                    if self._writer is None:
+                        raise AdbConnectionError("Writer is closed")
                     await self._writer.start_tls(self._ssl_ctx)
                     try:
                         msg = await self._read_direct_packet(timeout=4.0)
