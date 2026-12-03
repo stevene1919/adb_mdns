@@ -4,6 +4,30 @@ All notable changes and user-facing improvements to the **ADB mDNS** integration
 
 ---
 
+## [Unreleased]
+
+### 🌟 What's New & Fixed
+
+- ⚙️ **Options & Live Reload (#2)**:
+  - **Honored `MappingProxyType` Options**: Added `get_entry_option()` so all runtime options (`scan_interval`, `health_interval`, `screencap_interval`, `key_delay`, `key_repeat`, `apps`, `exclude_unnamed_apps`) are honored in real Home Assistant where `entry.options` is a `MappingProxyType`.
+  - **In-Place Live Option Updates**: Changing integration options now applies `update_interval`, screencap settings, and entity listeners live without tearing down the active ADB TLS 1.3 connection.
+  - **Screencap Disabled by Default**: Changed `DEFAULT_SCREENCAP_INTERVAL` from `30s` to `0` (disabled) and cleared cached artwork when disabled or powered off so stale screenshots are never served.
+
+- 🎬 **Playback, Power & Window Parsing Resilience**:
+  - **Audio Playback State Fallback**: Added single-pass `dumpsys audio` `awk` extraction (`##AUDIO_STATE`) and `parse_audio_playback_state()` to report `PLAYING` / `PAUSED` for non-launcher apps when `MediaSession` is missing or idle.
+  - **Fast-Poll Short-Circuiting**: Added `-m1` short-circuiting to `dumpsys power` and `dumpsys audio`, plus transient `"Failed to write while dumping service"` single-retry protection so sleeping devices do not falsely flip to `ON`.
+  - **Android 11–14 Window Fallback**: Expanded `##WIN` fallback and `parse_foreground()` regexes for `mFocusedApp`, `imeLayeringTarget`, `imeInputTarget`, `imeControlTarget`, and `mInputMethod(Input)?Target`.
+
+- 🛡️ **Action Error Handling & Lifecycle**:
+  - **Translated Action Exceptions & Recovery**: Added a shared `_async_shell()` command wrapper that disconnects stale sockets on transport/timeout errors, triggers Home Assistant reauth on `AdbAuthError`, tolerates offline ADB right after sending Wake-on-LAN in `async_power_on()`, and raises translated `HomeAssistantError`s.
+  - **Clean Shutdown**: Registered `EVENT_HOMEASSISTANT_STOP` to unload the coordinator and close the ADB TLS socket cleanly on Home Assistant stop/restart.
+  - **Quality Scale & Device Registry**: Updated device identifier migrations from deprecated `merge_identifiers` to `new_identifiers`, added `async_remove_config_entry_device` (`stale-devices`), added `PARALLEL_UPDATES` across all remaining platforms, deduplicated unavailable/recovery logging, and kept diagnostic connectivity/status/debug entities available while offline.
+
+- 🧪 **Typing, CI & Test Coverage**:
+  - Enabled strict `mypy` checking (`0` errors across all 44 source files), expanded Ruff checks, hardened `.gitignore`, added HA <2025.2 `ZeroconfServiceInfo` import fallback, and expanded the unit test suite (`94 passed`, 84% coverage).
+
+---
+
 ## [1.0.2] - 2026-12-02 — ⚡ Sub-Second Polling, Zeroconf Discovery & Transport Reliability
 
 This release eliminates poll-latency bottlenecks for responsive cinema automations, adds native Zeroconf auto-discovery with reauth integration, and hardens ADB stream transport and MediaSession detection.
