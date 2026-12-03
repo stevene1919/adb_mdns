@@ -183,6 +183,12 @@
     },
     "unknown_key": {
       "message": "Unknown keycode or key alias."
+    },
+    "command_failed": {
+      "message": "Failed to send ADB command to {host}: {error}"
+    },
+    "auth_failed": {
+      "message": "ADB authentication rejected by {host}. Please re-pair the device."
     }
   }
 }

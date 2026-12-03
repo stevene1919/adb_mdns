@@ -16,7 +16,9 @@ from zeroconf.asyncio import AsyncServiceBrowser
 from ..const import (
     CONF_HOST,
     CONF_SCAN_INTERVAL,
+    CONF_SCREENCAP_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SCREENCAP_INTERVAL,
     DOMAIN,
     get_entry_option,
 )
@@ -29,6 +31,7 @@ from ..tv import (
     TvInput,
 )
 from .actions import CoordinatorActionsMixin
+from .bluetooth import CoordinatorBluetoothMixin
 from .discovery import CoordinatorDiscoveryMixin
 from .lifecycle import CoordinatorLifecycleMixin
 from .poller import CoordinatorPollerMixin
@@ -39,6 +42,7 @@ _LOGGER = logging.getLogger(__name__)
 
 class AndroidTvAdbCoordinator(
     CoordinatorActionsMixin,
+    CoordinatorBluetoothMixin,
     CoordinatorDiscoveryMixin,
     CoordinatorRegistryMixin,
     CoordinatorLifecycleMixin,
@@ -143,6 +147,29 @@ class AndroidTvAdbCoordinator(
 
         # Fallback: if model has "tv" and not a streaming stick/box
         return "tv" in model and not any(term in model for term in ("stick", "box", "dongle"))
+
+    def async_apply_options(self) -> None:
+        """Apply updated config entry options live without dropping the ADB connection."""
+        raw_interval = get_entry_option(self.entry, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+        try:
+            scan_interval = float(raw_interval)
+        except (ValueError, TypeError):
+            scan_interval = float(DEFAULT_SCAN_INTERVAL)
+        self.update_interval = timedelta(seconds=scan_interval)
+
+        raw_sc = get_entry_option(self.entry, CONF_SCREENCAP_INTERVAL, DEFAULT_SCREENCAP_INTERVAL)
+        try:
+            screencap_interval = float(raw_sc)
+        except (ValueError, TypeError):
+            screencap_interval = float(DEFAULT_SCREENCAP_INTERVAL)
+        if screencap_interval <= 0:
+            self._last_screencap_bytes = None
+            self._last_screencap_hash = None
+            if self.data is not None:
+                self.data = {**self.data, "screencap_bytes": None, "screencap_hash": None}
+
+        if hasattr(self, "async_update_listeners"):
+            self.async_update_listeners()
 
 
 __all__ = ["AndroidTvAdbCoordinator"]

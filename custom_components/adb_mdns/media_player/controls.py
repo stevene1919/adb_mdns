@@ -8,6 +8,7 @@ from typing import Any
 
 from homeassistant.components.media_player import (
     MediaClass,
+    MediaPlayerState,
     MediaType,
 )
 from homeassistant.components.media_player.browse_media import BrowseMedia
@@ -32,13 +33,17 @@ from ..tv import APPS, app_name, app_thumbnail
 class AndroidTvAdbMediaPlayerControlsMixin:
     """Mixin implementing player actions, volume, source selection, and media browse."""
 
+    _last_image_data: bytes | None
+
     async def async_get_media_image(self: Any) -> tuple[bytes | None, str | None]:
-        """Serve screen capture image data."""
-        if self.coordinator.data and (img := self.coordinator.data.get("screencap_bytes")):
+        """Serve screen capture image data when enabled and device is on."""
+        if self.state == MediaPlayerState.OFF or not self.coordinator.data:
+            self._last_image_data = None
+            return None, None
+        if img := self.coordinator.data.get("screencap_bytes"):
             self._last_image_data = img
             return img, "image/png"
-        if self._last_image_data:
-            return self._last_image_data, "image/png"
+        self._last_image_data = None
         return None, None
 
     async def async_turn_on(self: Any) -> None:

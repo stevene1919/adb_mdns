@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.const import CONF_HOST, CONF_PORT, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 
 from custom_components.adb_mdns import (
@@ -21,6 +21,8 @@ from custom_components.adb_mdns import (
 )
 from custom_components.adb_mdns.const import (
     CONF_PRIVATE_KEY,
+    CONF_SCAN_INTERVAL,
+    CONF_SCREENCAP_INTERVAL,
     SERVICE_ADB_COMMAND,
     SERVICE_CONNECT_BLUETOOTH,
     SERVICE_DISCONNECT_BLUETOOTH,
@@ -96,6 +98,8 @@ def _build_hass() -> MagicMock:
     hass = MagicMock(spec=HomeAssistant)
     hass.data = {}
     hass.services = FakeServices()
+    hass.bus = MagicMock()
+    hass.bus.async_listen_once = MagicMock(return_value=MagicMock())
     hass.config_entries = MagicMock()
     hass.config_entries.async_forward_entry_setups = AsyncMock(return_value=True)
     hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
@@ -136,9 +140,16 @@ async def test_entry_setup_success() -> None:
         registered_services = {service for domain, service in hass.services.registered if domain == DOMAIN}
         assert registered_services == ALL_SERVICES
 
-        # Verify update listener registration
+        # Verify update listener & EVENT_HOMEASSISTANT_STOP registration
+        hass.bus.async_listen_once.assert_called_once()
+        stop_event, stop_cb = hass.bus.async_listen_once.call_args[0]
+        assert stop_event == EVENT_HOMEASSISTANT_STOP
         entry.add_update_listener.assert_called_once_with(update_listener)
-        assert entry.async_on_unload.call_count == 2
+        assert entry.async_on_unload.call_count == 3
+
+        with patch.object(entry.runtime_data, "async_unload", new_callable=AsyncMock) as mock_stop_unload:
+            await stop_cb(MagicMock())
+            mock_stop_unload.assert_awaited_once()
 
 
 @pytest.mark.anyio
@@ -210,11 +221,33 @@ async def test_multi_entry_service_survival() -> None:
 
 
 @pytest.mark.anyio
-async def test_update_listener_reloads_entry() -> None:
-    """Test options update listener invokes async_reload on config_entries."""
+async def test_update_listener_applies_live_and_reloads_when_unloaded() -> None:
+    """Options update applies live to active coordinator without reload, or reloads if unloaded."""
+    from datetime import timedelta
+
     hass = _build_hass()
     entry = _build_mock_entry()
+    entry.options = {CONF_SCAN_INTERVAL: 3, CONF_SCREENCAP_INTERVAL: 0}
 
+    # 1. Active coordinator -> updates in-place with zero reload
+    coord = AndroidTvAdbCoordinator(hass, entry, MagicMock())
+    coord._last_screencap_bytes = b"\x89PNGold"
+    coord._last_screencap_hash = "old"
+    coord.data = {"screencap_bytes": b"\x89PNGold", "screencap_hash": "old"}
+    coord.async_update_listeners = MagicMock()  # type: ignore[method-assign]
+    entry.runtime_data = coord
+
+    await update_listener(hass, entry)
+    hass.config_entries.async_reload.assert_not_awaited()
+    assert coord.update_interval == timedelta(seconds=3)
+    assert coord._last_screencap_bytes is None
+    assert coord._last_screencap_hash is None
+    assert coord.data["screencap_bytes"] is None
+    coord.async_update_listeners.assert_called_once()
+
+    # 2. No coordinator -> falls back to async_reload
+    entry.runtime_data = None
+    hass.data[DOMAIN] = {}
     await update_listener(hass, entry)
     hass.config_entries.async_reload.assert_awaited_once_with(entry.entry_id)
 

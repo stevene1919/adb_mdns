@@ -219,6 +219,10 @@ async def test_media_player_and_remote_controls() -> None:
     assert img == b"\x89PNGdata"
     assert mime == "image/png"
 
+    # Clearing screencap_bytes must immediately clear stale cached image
+    coord.data["screencap_bytes"] = None
+    assert await mp.async_get_media_image() == (None, None)
+
     coord.async_power_on = AsyncMock()  # type: ignore[method-assign]
     coord.async_power_off = AsyncMock()  # type: ignore[method-assign]
     coord.async_send_key = AsyncMock()  # type: ignore[method-assign]

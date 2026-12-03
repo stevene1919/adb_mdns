@@ -26,6 +26,7 @@ if "homeassistant.core" not in sys.modules:
         def __init__(self):
             self.config_entries = MagicMock()
             self.services = MagicMock()
+            self.bus = MagicMock()
             self.data = {}
             self.loop = None
             self.state = CoreState.running
@@ -51,9 +52,15 @@ if "homeassistant.core" not in sys.modules:
             self.data = data or {}
             self.target = target or {}
 
+    class Event:
+        def __init__(self, event_type="", data=None):
+            self.event_type = event_type
+            self.data = data or {}
+
     def callback(func):
         return func
 
+    core.Event = Event  # type: ignore[attr-defined]
     core.HomeAssistant = HomeAssistant  # type: ignore[attr-defined]
     core.ServiceCall = ServiceCall  # type: ignore[attr-defined]
     core.SupportsResponse = SupportsResponse  # type: ignore[attr-defined]
@@ -92,6 +99,7 @@ if "homeassistant.const" not in sys.modules:
     const.CONF_HOST = "host"  # type: ignore[attr-defined]
     const.CONF_PORT = "port"  # type: ignore[attr-defined]
     const.CONF_NAME = "name"  # type: ignore[attr-defined]
+    const.EVENT_HOMEASSISTANT_STOP = "homeassistant_stop"  # type: ignore[attr-defined]
     ha.const = const  # type: ignore[attr-defined]
     sys.modules["homeassistant.const"] = const
 
@@ -135,6 +143,9 @@ if "homeassistant.config_entries" not in sys.modules:
 
         def add_update_listener(self, listener):
             return lambda: None
+
+        def async_start_reauth(self, hass):
+            pass
 
     class ConfigFlow:
         def __init_subclass__(cls, **kwargs):

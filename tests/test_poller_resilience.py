@@ -11,20 +11,23 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.components.media_player import MediaPlayerState
 from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.adb_mdns.const import (
     CONF_APPS,
+    CONF_ENABLE_WOL,
     CONF_EXCLUDE_UNNAMED_APPS,
     CONF_HEALTH_INTERVAL,
     CONF_KEY_DELAY,
     CONF_KEY_REPEAT,
+    CONF_MAC,
     CONF_SCAN_INTERVAL,
     CONF_SCREENCAP_INTERVAL,
     DEFAULT_SCREENCAP_INTERVAL,
 )
 from custom_components.adb_mdns.coordinator import AndroidTvAdbCoordinator
-from custom_components.adb_mdns.core import AdbTimeoutError
+from custom_components.adb_mdns.core import AdbAuthError, AdbConnectionError, AdbTimeoutError
 from custom_components.adb_mdns.media_player import AndroidTvAdbMediaPlayer
 from custom_components.adb_mdns.options_flow import AndroidTvAdbOptionsFlowHandler
 from custom_components.adb_mdns.remote import AndroidTvAdbRemote
@@ -373,3 +376,46 @@ async def test_transient_power_dump_failure_retries_once() -> None:
     assert client.shell.await_count == 2
     assert data["is_on"] is True
     assert data["state"] == MediaPlayerState.IDLE
+
+
+@pytest.mark.anyio
+async def test_action_error_handling_and_wol_resilience() -> None:
+    """Action shell errors disconnect, trigger reauth on AdbAuthError, and tolerate offline ADB after WoL."""
+    coord, entry, client = _make_coord()
+    coord.async_request_refresh = AsyncMock()  # type: ignore[method-assign]
+
+    # 1. AdbTimeoutError / AdbConnectionError -> disconnect + translated HomeAssistantError
+    client.shell = AsyncMock(side_effect=AdbTimeoutError("timed out"))
+    with pytest.raises(HomeAssistantError) as err_info:
+        await coord.async_send_key(3)
+    assert err_info.value.translation_key == "command_failed"
+    client.disconnect.assert_awaited_once()
+
+    client.disconnect.reset_mock()
+    client.shell = AsyncMock(side_effect=AdbConnectionError("broken pipe"))
+    with pytest.raises(HomeAssistantError) as err_info:
+        await coord.async_mute_volume(True)
+    assert err_info.value.translation_key == "command_failed"
+    client.disconnect.assert_awaited_once()
+
+    # 2. AdbAuthError -> starts reauth flow + translated HomeAssistantError
+    entry.async_start_reauth = MagicMock()
+    client.shell = AsyncMock(side_effect=AdbAuthError("rejected"))
+    with pytest.raises(HomeAssistantError) as auth_err:
+        await coord.async_send_key(3)
+    assert auth_err.value.translation_key == "auth_failed"
+    entry.async_start_reauth.assert_called_once_with(coord.hass)
+
+    # 3. async_power_on with WoL enabled + MAC tolerates offline ADB during wake
+    entry.options = {CONF_ENABLE_WOL: True}
+    entry.data = {**entry.data, CONF_MAC: "aa:bb:cc:dd:ee:ff"}
+    client.shell = AsyncMock(side_effect=AdbConnectionError("still sleeping"))
+    with patch("custom_components.adb_mdns.coordinator.actions.async_send_magic_packet", new_callable=AsyncMock) as wol:
+        await coord.async_power_on()
+        wol.assert_awaited_once_with("aa:bb:cc:dd:ee:ff")
+        coord.async_request_refresh.assert_awaited_once()
+
+    # 4. async_power_on without WoL raises HomeAssistantError
+    entry.options = {CONF_ENABLE_WOL: False}
+    with pytest.raises(HomeAssistantError):
+        await coord.async_power_on()

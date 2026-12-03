@@ -7,8 +7,8 @@ import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_HOST, CONF_PORT, Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import CONF_HOST, CONF_PORT, EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.core import Event, HomeAssistant, callback
 
 from .const import CONF_PRIVATE_KEY, DOMAIN
 from .coordinator import AndroidTvAdbCoordinator
@@ -139,6 +139,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry)
     # Register custom services
     async_setup_services(hass)
 
+    async def _async_close_on_stop(_event: Event) -> None:
+        """Close ADB connection and cancel background tasks on Home Assistant stop."""
+        await coordinator.async_unload()
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_close_on_stop))
+
     # Attach update listener for options flow
     entry.async_on_unload(entry.add_update_listener(update_listener))
 
@@ -146,7 +152,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry)
 
 
 async def update_listener(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry) -> None:
-    """Handle options update."""
+    """Handle options update live in-place without dropping the ADB connection."""
+    coordinator: AndroidTvAdbCoordinator | None = (
+        entry.runtime_data
+        if hasattr(entry, "runtime_data") and isinstance(entry.runtime_data, AndroidTvAdbCoordinator)
+        else hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    )
+    if coordinator is not None:
+        coordinator.async_apply_options()
+        return
     await hass.config_entries.async_reload(entry.entry_id)
 
 
