@@ -2,7 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 DOMAIN = "adb_mdns"
+
+
+def get_entry_option(entry: Any, key: str, default: Any = None) -> Any:
+    """Read an option safely from a ConfigEntry whose options may be a MappingProxyType."""
+    opts = getattr(entry, "options", None)
+    if isinstance(opts, Mapping):
+        return opts.get(key, default)
+    return default
+
 
 CONF_HOST = "host"
 CONF_PORT = "port"
@@ -40,7 +52,7 @@ MDNS_PAIRING_TYPE = "_adb-tls-pairing._tcp.local."
 DEFAULT_NAME = "Android TV"
 DEFAULT_SCAN_INTERVAL = 10
 DEFAULT_HEALTH_INTERVAL = 60
-DEFAULT_SCREENCAP_INTERVAL = 30
+DEFAULT_SCREENCAP_INTERVAL = 0
 DEFAULT_ENABLE_WOL = True
 DEFAULT_ENABLE_CEC_NAMES = True
 DEFAULT_EXCLUDE_UNNAMED_APPS = True
@@ -203,6 +215,7 @@ __all__ = [
     "SERVICE_START_SCREENSAVER",
     "SERVICE_STOP_APP",
     "SERVICE_TRIM_CACHES",
+    "get_entry_option",
 ]
 
 # Backward compatibility aliases for old coordinator/media_player imports during migration

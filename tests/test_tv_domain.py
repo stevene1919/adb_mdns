@@ -29,6 +29,7 @@ from custom_components.adb_mdns.tv.parser import (
     input_passthrough_uri,
     open_apps,
     parse_audio,
+    parse_audio_playback_state,
     parse_awake,
     parse_bluetooth,
     parse_cpu_times,
@@ -171,6 +172,7 @@ def test_parse_awake_and_foreground() -> None:
     assert parse_awake("mWakefulness=Asleep\nDisplay Power: state=OFF") is False
     assert parse_awake("Display Power: state=ON") is True
     assert parse_awake("Display Power: state=OFF") is False
+    assert parse_awake("Failed to write while dumping service") is None
 
     act_dump = "topResumedActivity: ActivityRecord{abcdef0 u0 com.disney.disneyplus/com.disney.MainActivity}"
     assert parse_foreground(act_dump) == "com.disney.disneyplus"
@@ -180,6 +182,19 @@ def test_parse_awake_and_foreground() -> None:
 
     window_dump = "mCurrentFocus=Window{54321 u0 org.videolan.vlc/org.videolan.vlc.gui.video.VideoPlayerActivity}"
     assert parse_foreground("", window_dump) == "org.videolan.vlc"
+
+    assert (
+        parse_foreground("", "mFocusedApp=ActivityRecord{abc u0 com.netflix.ninja/.MainActivity t12}")
+        == "com.netflix.ninja"
+    )
+    assert (
+        parse_foreground("", "imeLayeringTarget in display# 0 Window{f6b1168 u0 org.xbmc.kodi/org.xbmc.kodi.Main}")
+        == "org.xbmc.kodi"
+    )
+    assert (
+        parse_foreground("", "mInputMethodTarget in display# 0 Window{7f12 u0 com.google.android.youtube.tv/.Main}")
+        == "com.google.android.youtube.tv"
+    )
 
 
 def test_parse_media_sessions_and_position() -> None:
@@ -250,6 +265,34 @@ def test_parse_audio() -> None:
 
     sample_bt = "- STREAM_MUSIC:\n   Devices: bt_a2dp(80)\n"
     assert parse_audio(sample_bt).output_name == "Bluetooth"
+
+
+def test_parse_audio_playback_state() -> None:
+    """Test ##AUDIO_STATE parsing for active USAGE_MEDIA/GAME players and player piid events."""
+    cfg_started = (
+        "  AudioPlaybackConfiguration piid:42 deviceId:0 type:android.media.MediaPlayer "
+        "u/pid:10099/1234 state:started attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MOVIE\n"
+        "12-03 09:51:36:313 releasing player piid:1167\n"
+    )
+    assert parse_audio_playback_state(cfg_started) == "playing"
+
+    cfg_paused = (
+        "  AudioPlaybackConfiguration piid:42 deviceId:0 type:android.media.MediaPlayer "
+        "u/pid:10099/1234 state:paused attr:AudioAttributes: usage=USAGE_GAME content=CONTENT_TYPE_MUSIC\n"
+    )
+    assert parse_audio_playback_state(cfg_paused) == "paused"
+
+    cfg_sonification = (
+        "  AudioPlaybackConfiguration piid:87 deviceId:0 type:android.media.SoundPool "
+        "u/pid:1000/657 state:started attr:AudioAttributes: usage=USAGE_ASSISTANCE_SONIFICATION\n"
+    )
+    assert parse_audio_playback_state(cfg_sonification) is None
+
+    assert parse_audio_playback_state("12-02 15:53:53:729 player piid:1087 event:started") == "playing"
+    assert parse_audio_playback_state("12-02 15:54:53:773 player piid:1087 state:paused") == "paused"
+    assert parse_audio_playback_state("12-02 15:54:53:772 player piid:1087 event:stopped") == "idle"
+    assert parse_audio_playback_state("12-03 09:51:36:313 releasing player piid:1167") == "idle"
+    assert parse_audio_playback_state("") is None
 
 
 def test_parse_volume_get() -> None:
@@ -355,8 +398,11 @@ def test_shell_commands_generation() -> None:
     assert settings_put("global", "window_animation_scale", 0) == "settings put global window_animation_scale 0"
     assert volume_set(15) == "cmd media_session volume --stream 3 --set 15 2>/dev/null"
     assert volume_adjust("mute") == "cmd media_session volume --stream 3 --adj mute 2>/dev/null"
-    assert "dumpsys power" in CMD_POLL_STATUS
-    assert "if [ -z \"$act\" ]; then echo '##WIN'; dumpsys window | grep -m1 mCurrentFocus; fi" in CMD_POLL_STATUS
+    assert "dumpsys power 2>&1 | grep -m1 -E 'mWakefulness=" in CMD_POLL_STATUS
+    assert "dumpsys window windows | grep -m1 -E 'mCurrentFocus|mFocusedApp|imeLayeringTarget" in CMD_POLL_STATUS
+    assert "dumpsys audio | awk" in CMD_POLL_STATUS
+    assert "##AUDIO_STATE" in CMD_POLL_STATUS
+    assert "releasing player piid:" in CMD_POLL_STATUS
     assert "stat -f -c '%a %b %S' /data" in build_health_command(include_inputs=True)
 
 

@@ -18,6 +18,7 @@ from .const import (
     DEFAULT_KEY_DELAY,
     DEFAULT_KEY_REPEAT,
     DOMAIN,
+    get_entry_option,
 )
 from .coordinator import AndroidTvAdbCoordinator
 from .entity import AndroidTvAdbEntity, get_entity_unique_id_prefix
@@ -70,9 +71,8 @@ class AndroidTvAdbRemote(AndroidTvAdbEntity, RemoteEntity):
 
     async def async_send_command(self, command: Iterable[str], **kwargs: Any) -> None:
         """Send a list of commands/keycodes to the TV."""
-        opts = getattr(self.entry, "options", {}) or {}
-        raw_rep = opts.get(CONF_KEY_REPEAT, DEFAULT_KEY_REPEAT) if isinstance(opts, dict) else DEFAULT_KEY_REPEAT
-        raw_del = opts.get(CONF_KEY_DELAY, DEFAULT_KEY_DELAY) if isinstance(opts, dict) else DEFAULT_KEY_DELAY
+        raw_rep = get_entry_option(self.entry, CONF_KEY_REPEAT, DEFAULT_KEY_REPEAT)
+        raw_del = get_entry_option(self.entry, CONF_KEY_DELAY, DEFAULT_KEY_DELAY)
         try:
             default_repeat = int(raw_rep)
         except (ValueError, TypeError):

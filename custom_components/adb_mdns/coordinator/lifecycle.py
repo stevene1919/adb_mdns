@@ -11,6 +11,7 @@ from collections.abc import Coroutine
 from typing import Any
 
 from homeassistant.components import zeroconf
+from homeassistant.components.media_player import MediaPlayerState
 from zeroconf.asyncio import AsyncServiceBrowser
 
 from ..const import (
@@ -144,6 +145,51 @@ class CoordinatorLifecycleMixin:
                 pass
             self._browser = None
         await self.client.disconnect()
+
+    def _default_poll_data(self: Any) -> dict[str, Any]:
+        """Build the baseline fast-poll state dictionary."""
+        data = dict.fromkeys(
+            (
+                "current_app",
+                "app_name",
+                "volume_level",
+                "is_volume_muted",
+                "hdmi_input",
+                "media_title",
+                "media_artist",
+                "media_album",
+                "media_position",
+                "media_position_updated_at",
+                "media_session_state",
+                "audio_state",
+                "audio_output",
+                "temperature",
+                "thermal_status",
+                "memory_usage",
+                "memory_available_mb",
+                "storage_available_mb",
+            )
+        )
+        data.update(
+            {
+                "state": MediaPlayerState.OFF,
+                "is_on": False,
+                "adb_response": self.last_adb_response,
+                "running_apps": self.running_apps,
+                "open_apps_count": len(self.running_apps),
+                "keyboard_active": False,
+                "screencap_bytes": self._last_screencap_bytes,
+                "screencap_hash": self._last_screencap_hash,
+                "media_actions": 0,
+                "cpu_load": self.cpu_load,
+                "bluetooth_devices": [],
+                "last_wake_reason": self.power_reasons.get("last_wake_reason"),
+                "last_sleep_reason": self.power_reasons.get("last_sleep_reason"),
+                "wake_locks": self.power_reasons.get("wake_locks", []),
+                "settings": self.settings,
+            }
+        )
+        return data
 
     def _merge_cached_telemetry(self: Any, data: dict[str, Any]) -> dict[str, Any]:
         """Populate data dict with cached slow-tier telemetry and screencap fields."""

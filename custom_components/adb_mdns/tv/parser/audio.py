@@ -11,6 +11,10 @@ _RE_MUSIC_DEVICES = re.compile(r"Devices:\s*([^\r\n]+)")
 _RE_MUSIC_STREAM_VOL = re.compile(r"streamVolume:\s*(\d+)")
 _RE_MUSIC_ANY_VOL = re.compile(r"\):\s*(\d+)")
 _RE_VOLUME_GET = re.compile(r"volume is (\d+) in range \[(\d+)\.\.(\d+)\]")
+_RE_AUDIO_CFG_STATE = re.compile(r"\bstate:(started|paused)\b")
+_RE_AUDIO_CFG_USAGE = re.compile(r"\busage=USAGE_(?:MEDIA|GAME)\b")
+_RE_AUDIO_PLAYER_EVENT = re.compile(r"player piid:.*(?:state|event):(started|paused|stopped|released)")
+_RE_AUDIO_PLAYER_RELEASE = re.compile(r"\breleasing player piid:")
 
 AUDIO_OUTPUT_NAMES: dict[str, str] = {
     "speaker": "TV Speaker",
@@ -105,6 +109,37 @@ def parse_volume_get(text: str) -> tuple[int, int, int] | None:
     if m := _RE_VOLUME_GET.search(text):
         return int(m.group(1)), int(m.group(2)), int(m.group(3))
     return None
+
+
+def parse_audio_playback_state(text: str) -> str | None:
+    """Parse ``##AUDIO_STATE`` output into ``'playing'``, ``'paused'``, ``'idle'``, or ``None``."""
+    if not text or not text.strip():
+        return None
+    has_media_started = False
+    has_media_paused = False
+    last_event_state: str | None = None
+    for line in text.splitlines():
+        if "AudioPlaybackConfiguration" in line and _RE_AUDIO_CFG_USAGE.search(line):
+            if m := _RE_AUDIO_CFG_STATE.search(line):
+                if m.group(1) == "started":
+                    has_media_started = True
+                elif m.group(1) == "paused":
+                    has_media_paused = True
+        elif _RE_AUDIO_PLAYER_RELEASE.search(line):
+            last_event_state = "idle"
+        elif m := _RE_AUDIO_PLAYER_EVENT.search(line):
+            evt = m.group(1)
+            if evt == "started":
+                last_event_state = "playing"
+            elif evt == "paused":
+                last_event_state = "paused"
+            else:
+                last_event_state = "idle"
+    if has_media_started:
+        return "playing"
+    if has_media_paused:
+        return "paused"
+    return last_event_state
 
 
 # Backward compatibility aliases

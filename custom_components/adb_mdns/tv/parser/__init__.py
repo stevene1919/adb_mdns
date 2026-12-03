@@ -15,6 +15,7 @@ from .audio import (
     RE_STREAM_MUSIC_VOL,
     AudioState,
     parse_audio,
+    parse_audio_playback_state,
     parse_volume_get,
 )
 from .inputs import (
@@ -128,6 +129,7 @@ __all__ = [
     "open_apps",
     "parse_active_hdmi",
     "parse_audio",
+    "parse_audio_playback_state",
     "parse_awake",
     "parse_bluetooth",
     "parse_cpu_times",

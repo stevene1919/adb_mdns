@@ -18,6 +18,7 @@ from ..const import (
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    get_entry_option,
 )
 from ..core import AndroidTvAdbClient
 from ..tv import (
@@ -52,10 +53,7 @@ class AndroidTvAdbCoordinator(
         entry: ConfigEntry,
         client: AndroidTvAdbClient,
     ) -> None:
-        opts = getattr(entry, "options", {}) or {}
-        raw_interval = (
-            opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL) if isinstance(opts, dict) else DEFAULT_SCAN_INTERVAL
-        )
+        raw_interval = get_entry_option(entry, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
         try:
             scan_interval = float(raw_interval)
         except (ValueError, TypeError):

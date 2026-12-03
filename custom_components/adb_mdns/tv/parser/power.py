@@ -9,7 +9,10 @@ _RE_WAKEFULNESS = re.compile(r"mWakefulness=([A-Za-z]+)")
 _RE_SCREEN_ON = re.compile(r"(?:Display Power: state=ON|mScreenOn=true|mScreenState=ON)")
 _RE_SCREEN_OFF = re.compile(r"(?:Display Power: state=OFF|mScreenOn=false|mScreenState=OFF)")
 _RE_ACTIVITY = re.compile(r"(?:mResumedActivity|topResumedActivity|ResumedActivity)[:=].*?\bu\d+\s+([\w.]+)/")
-_RE_FOCUS = re.compile(r"mCurrentFocus=Window\{[0-9a-fA-F]+\s+(?:u\d+\s+)?([\w.]+)/")
+_RE_FOCUS = re.compile(
+    r"(?:mCurrentFocus|mFocusedApp|imeLayeringTarget|imeInputTarget|imeControlTarget|mInputMethod(?:Input)?Target)"
+    r".*?(?:Window|ActivityRecord)\{[0-9a-fA-F]+\s+(?:u\d+\s+)?([\w.]+)/"
+)
 _RE_DREAMING = re.compile(r"(?:mWakefulness=Dreaming|isDreaming=true|mDreaming=true)")
 
 _RE_IME_SHOWN = re.compile(r"\bmInputShown=true\b")

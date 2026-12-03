@@ -17,9 +17,11 @@ from ..const import (
     CONF_SCREENCAP_INTERVAL,
     DEFAULT_HEALTH_INTERVAL,
     DEFAULT_SCREENCAP_INTERVAL,
+    get_entry_option,
 )
 from ..core import AdbAuthError, AdbConnectionError, AdbTimeoutError
 from ..tv import (
+    CMD_POWER_CHECK,
     PLAYBACK_BUFFERING,
     PLAYBACK_FAST_FORWARDING,
     PLAYBACK_NONE,
@@ -33,6 +35,7 @@ from ..tv import (
     is_launcher,
     parse_active_hdmi,
     parse_audio,
+    parse_audio_playback_state,
     parse_awake,
     parse_foreground,
     parse_keyboard_text,
@@ -47,6 +50,9 @@ _LOGGER = logging.getLogger(__name__)
 
 class CoordinatorPollerMixin:
     """Mixin implementing the fast-tier poll and coordinator state update."""
+
+    _last_screencap_bytes: bytes | None
+    _last_screencap_hash: str | None
 
     def _log_unavailable(self: Any, reason: str) -> None:
         """Log unavailability once at WARNING, then downgrade repeats to DEBUG."""
@@ -105,40 +111,7 @@ class CoordinatorPollerMixin:
                 self._last_props_attempt_time = now_props
                 await self.async_fetch_device_properties()
 
-        data: dict[str, Any] = {
-            "state": MediaPlayerState.OFF,
-            "is_on": False,
-            "current_app": None,
-            "app_name": None,
-            "volume_level": None,
-            "is_volume_muted": None,
-            "hdmi_input": None,
-            "adb_response": self.last_adb_response,
-            "running_apps": self.running_apps,
-            "open_apps_count": len(self.running_apps),
-            "keyboard_active": False,
-            "screencap_bytes": self._last_screencap_bytes,
-            "screencap_hash": self._last_screencap_hash,
-            "media_title": None,
-            "media_artist": None,
-            "media_album": None,
-            "media_position": None,
-            "media_position_updated_at": None,
-            "media_actions": 0,
-            "media_session_state": None,
-            "audio_output": None,
-            "temperature": None,
-            "thermal_status": None,
-            "memory_usage": None,
-            "memory_available_mb": None,
-            "storage_available_mb": None,
-            "cpu_load": self.cpu_load,
-            "bluetooth_devices": [],
-            "last_wake_reason": self.power_reasons.get("last_wake_reason"),
-            "last_sleep_reason": self.power_reasons.get("last_sleep_reason"),
-            "wake_locks": self.power_reasons.get("wake_locks", []),
-            "settings": self.settings,
-        }
+        data: dict[str, Any] = self._default_poll_data()
 
         try:
             poll_cmd = build_status_poll_command(is_tv=self.is_tv_panel)
@@ -148,7 +121,13 @@ class CoordinatorPollerMixin:
             # 1. Power / Wakefulness / Screen state
             pwr_str = sections.get("POWER", output)
             is_awake = parse_awake(pwr_str)
-            if is_awake is False:
+            if is_awake is None:
+                try:
+                    retry_pwr = await self.client.shell(CMD_POWER_CHECK, timeout=3.0)
+                    is_awake = parse_awake(retry_pwr)
+                except Exception as retry_err:
+                    _LOGGER.debug("Power check retry failed on %s: %s", self.host, retry_err)
+            if is_awake is False or (is_awake is None and self._last_state == MediaPlayerState.OFF):
                 data["is_on"] = False
                 data["state"] = MediaPlayerState.OFF
                 self._last_state = MediaPlayerState.OFF
@@ -206,6 +185,15 @@ class CoordinatorPollerMixin:
                         self.media_position = data["media_position"]
                         self.media_position_updated_at = data["media_position_updated_at"]
 
+            # Fallback to dumpsys audio playback state when MediaSession is idle/missing
+            audio_playback = parse_audio_playback_state(sections.get("AUDIO_STATE", ""))
+            data["audio_state"] = audio_playback
+            if data["state"] == MediaPlayerState.IDLE and not is_launcher(current_app):
+                if audio_playback == "playing":
+                    data["state"] = MediaPlayerState.PLAYING
+                elif audio_playback == "paused":
+                    data["state"] = MediaPlayerState.PAUSED
+
             # Launcher is IDLE
             if is_launcher(current_app) and data["state"] != MediaPlayerState.PLAYING:
                 data["state"] = MediaPlayerState.IDLE
@@ -234,12 +222,7 @@ class CoordinatorPollerMixin:
 
             now = time.time()
             # 7. Slow-tier Telemetry poll (scheduled in background so fast poll stays sub-second)
-            opts = getattr(self.entry, "options", {}) or {}
-            raw_h = (
-                opts.get(CONF_HEALTH_INTERVAL, DEFAULT_HEALTH_INTERVAL)
-                if isinstance(opts, dict)
-                else DEFAULT_HEALTH_INTERVAL
-            )
+            raw_h = get_entry_option(self.entry, CONF_HEALTH_INTERVAL, DEFAULT_HEALTH_INTERVAL)
             try:
                 health_interval = float(raw_h)
             except (ValueError, TypeError):
@@ -254,16 +237,17 @@ class CoordinatorPollerMixin:
                 self.async_schedule_installed_apps_refresh()
 
             # 9. Screencap (configured interval, 0 to disable, background)
-            raw_sc = (
-                opts.get(CONF_SCREENCAP_INTERVAL, DEFAULT_SCREENCAP_INTERVAL)
-                if isinstance(opts, dict)
-                else DEFAULT_SCREENCAP_INTERVAL
-            )
+            raw_sc = get_entry_option(self.entry, CONF_SCREENCAP_INTERVAL, DEFAULT_SCREENCAP_INTERVAL)
             try:
                 screencap_interval = float(raw_sc)
             except (ValueError, TypeError):
                 screencap_interval = float(DEFAULT_SCREENCAP_INTERVAL)
-            if screencap_interval > 0 and data["is_on"]:
+            if screencap_interval <= 0:
+                self._last_screencap_bytes = None
+                self._last_screencap_hash = None
+                data["screencap_bytes"] = None
+                data["screencap_hash"] = None
+            elif data["is_on"]:
                 app_changed = current_app != self._last_app
                 time_due = (now - self._last_screencap_time) >= float(screencap_interval)
                 if app_changed or time_due:

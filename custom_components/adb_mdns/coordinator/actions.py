@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.components.media_player import MediaPlayerState
@@ -21,6 +22,7 @@ from ..const import (
     KEY_DPAD_CENTER,
     KEY_DPAD_DOWN,
     KEY_DPAD_UP,
+    get_entry_option,
 )
 from ..core import async_send_magic_packet
 from ..tv import (
@@ -128,8 +130,8 @@ class CoordinatorActionsMixin:
 
     async def async_launch_app(self: Any, package_or_name: str, url: str | None = None) -> None:
         """Launch an app package or deep link on the TV."""
-        opts = getattr(self.entry, "options", {}) or {}
-        custom_apps = opts.get(CONF_APPS, {}) if isinstance(opts, dict) else {}
+        raw_apps = get_entry_option(self.entry, CONF_APPS, {})
+        custom_apps = dict(raw_apps) if isinstance(raw_apps, Mapping) else {}
         pkg = resolve_app(package_or_name, self.installed_apps, custom_apps) or package_or_name
 
         # Optimistic update for immediate UI feedback

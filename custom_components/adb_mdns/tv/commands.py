@@ -36,23 +36,33 @@ CMD_DEVICE_PROPERTIES = "; ".join(
 )
 
 CMD_LIST_PACKAGES = "pm list packages -3 2>/dev/null"
+CMD_POWER_CHECK = "dumpsys power 2>&1 | grep -m1 -E 'mWakefulness=|Display Power: state=|mScreenOn='"
 
 
 def build_status_poll_command(is_tv: bool = True) -> str:
     """Build fast status poll command string."""
     parts = [
-        _section("POWER", "dumpsys power | grep -E 'mWakefulness=|Display Power: state=|mScreenOn='"),
+        _section(
+            "POWER", "dumpsys power 2>&1 | grep -m1 -E 'mWakefulness=|Display Power: state=|mScreenOn=|Failed to write'"
+        ),
         _section(
             "ACT",
             "act=$(dumpsys activity activities | grep -m2 -E 'mResumedActivity|topResumedActivity'); "
             'echo "$act"; '
-            "if [ -z \"$act\" ]; then echo '##WIN'; dumpsys window | grep -m1 mCurrentFocus; fi",
+            "if [ -z \"$act\" ]; then echo '##WIN'; "
+            "dumpsys window windows | grep -m1 -E 'mCurrentFocus|mFocusedApp|imeLayeringTarget|imeInputTarget|imeControlTarget|mInputMethod(Input)?Target'; fi",
         ),
         _section(
             "MEDIA",
             "dumpsys media_session | grep -E '^[[:space:]]+(package|active)=|state=PlaybackState|metadata:'",
         ),
-        _section("AUDIO", "dumpsys audio | grep -A 12 -- '- STREAM_MUSIC:'"),
+        _section(
+            "AUDIO",
+            "dumpsys audio | awk '/- STREAM_MUSIC:/ && !s{s=1;c=13} c>0{print;c--} "
+            '/AudioPlaybackConfiguration/ && /usage=USAGE_(MEDIA|GAME)/ && /state:(started|paused)/{p=p $0 "\\n"} '
+            "/player piid:.*(state|event):(started|paused|stopped|released)|releasing player piid:/{last=$0} "
+            'END{if(p!=""||last!="") printf "##AUDIO_STATE\\n%s%s\\n",p,last}\'',
+        ),
     ]
     if is_tv:
         parts.append(_section("TVIN", "dumpsys tv_input 2>/dev/null | grep -m1 ResourceClientProfile"))
