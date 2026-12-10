@@ -1,18 +1,42 @@
 version: 2
 updates:
-  # Keeps your GitHub Action workflow runners updated safely
+  # Keeps GitHub Actions workflows updated with supply-chain cooldown and grouped PRs
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci(deps)"
+    labels:
+      - "dependencies"
+      - "github_actions"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
-  # Tracks requirements listed in manifest.json / requirements.txt / pyproject.toml
+  # Tracks Python dependencies in pyproject.toml (uv.lock is untracked)
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - "dependencies"
     groups:
-      homeassistant-deps:
+      python-deps:
         patterns:
           - "*"
         update-types:
