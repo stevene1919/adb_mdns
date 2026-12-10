@@ -18,7 +18,68 @@ TO_REDACT = {
     "serial_number",
     "mac",
     "address",
+    "unique_id",
 }
+TO_REDACT_DEV = {"connections", "identifiers"}
+
+
+def _collect_registry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any] | None:
+    """Collect redacted HA device and entity registry snapshots when available."""
+    try:
+        from homeassistant.components import diagnostics as ha_diag
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+        if not hasattr(dr, "async_get") or not hasattr(dr, "async_entries_for_config_entry"):
+            return None
+
+        dev_reg = dr.async_get(hass)
+        devices = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
+        if not devices:
+            return None
+        hass_device = devices[0]
+
+        device_entry_as_dict = getattr(ha_diag, "device_entry_as_dict", None)
+        dev_dict: dict[str, Any] = (
+            device_entry_as_dict(hass_device)
+            if callable(device_entry_as_dict)
+            else {
+                "name": getattr(hass_device, "name", None),
+                "manufacturer": getattr(hass_device, "manufacturer", None),
+                "model": getattr(hass_device, "model", None),
+                "sw_version": getattr(hass_device, "sw_version", None),
+            }
+        )
+        result: dict[str, Any] = {
+            **async_redact_data(dev_dict, TO_REDACT_DEV),
+            "entities": {},
+        }
+
+        if hasattr(er, "async_get") and hasattr(er, "async_entries_for_device"):
+            ent_reg = er.async_get(hass)
+            entity_entry_as_dict = getattr(ha_diag, "entity_entry_as_dict", None)
+            for entity_entry in er.async_entries_for_device(
+                ent_reg, device_id=hass_device.id, include_disabled_entities=True
+            ):
+                state = hass.states.get(entity_entry.entity_id) if hasattr(hass, "states") else None
+                state_dict: dict[str, Any] | None = None
+                if state and hasattr(state, "as_dict"):
+                    state_dict = dict(state.as_dict())
+                    state_dict.pop("entity_id", None)
+                    state_dict.pop("context", None)
+
+                ent_dict: dict[str, Any] = (
+                    entity_entry_as_dict(entity_entry)
+                    if callable(entity_entry_as_dict)
+                    else {"unique_id": getattr(entity_entry, "unique_id", None)}
+                )
+                ent_dict.pop("entity_id", None)
+                result["entities"][entity_entry.entity_id] = {
+                    **async_redact_data(ent_dict, TO_REDACT),
+                    "state": state_dict,
+                }
+        return result
+    except Exception:
+        return None
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -52,5 +113,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
                 TO_REDACT,
             ),
         }
+
+    if device_diag := _collect_registry_diagnostics(hass, entry):
+        diag["device"] = device_diag
 
     return diag

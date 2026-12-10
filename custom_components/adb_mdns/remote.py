@@ -17,7 +17,6 @@ from .const import (
     CONF_KEY_REPEAT,
     DEFAULT_KEY_DELAY,
     DEFAULT_KEY_REPEAT,
-    DOMAIN,
     get_entry_option,
 )
 from .coordinator import AndroidTvAdbCoordinator
@@ -35,11 +34,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Android TV ADB remote."""
-    coordinator: AndroidTvAdbCoordinator = (
-        entry.runtime_data
-        if hasattr(entry, "runtime_data") and isinstance(entry.runtime_data, AndroidTvAdbCoordinator)
-        else hass.data[DOMAIN][entry.entry_id]
-    )
+    coordinator: AndroidTvAdbCoordinator = entry.runtime_data
     async_add_entities([AndroidTvAdbRemote(coordinator, entry)])
 
 

@@ -6,7 +6,7 @@ import logging
 import time
 from typing import Any, cast
 
-from ..const import CONF_MAC, DOMAIN
+from ..const import CONF_MAC, DOMAIN, normalize_mac
 from ..tv import (
     CMD_DEVICE_PROPERTIES,
     CMD_LIST_PACKAGES,
@@ -95,8 +95,7 @@ class CoordinatorRegistryMixin:
                     target_ids = existing_ids | {(DOMAIN, prefix), (DOMAIN, props["serialno"])}
                     if target_ids != existing_ids:
                         updates["new_identifiers"] = target_ids
-                if props.get("mac"):
-                    clean_mac = props["mac"].replace("-", ":").lower()
+                if clean_mac := normalize_mac(props.get("mac")):
                     connections = set(device.connections)
                     connections.add((dr.CONNECTION_NETWORK_MAC, clean_mac))
                     updates["connections"] = connections

@@ -10,11 +10,13 @@ from homeassistant.const import CONF_HOST, CONF_PORT, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 
 from custom_components.adb_mdns import (
+    CONFIG_SCHEMA,
     DOMAIN,
     PLATFORMS,
     async_migrate_device_identifiers,
     async_migrate_entity_unique_ids,
     async_remove_config_entry_device,
+    async_setup,
     async_setup_entry,
     async_unload_entry,
     update_listener,
@@ -104,17 +106,28 @@ def _build_hass() -> MagicMock:
     hass.config_entries.async_forward_entry_setups = AsyncMock(return_value=True)
     hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
     hass.config_entries.async_reload = AsyncMock()
+    hass.async_add_executor_job = AsyncMock(side_effect=lambda fn, *args: fn(*args))
     return hass
 
 
 @pytest.mark.anyio
+async def test_async_setup_registers_services() -> None:
+    """Test async_setup validates CONFIG_SCHEMA and registers all domain services once."""
+    assert callable(CONFIG_SCHEMA)
+    hass = _build_hass()
+    assert await async_setup(hass, {}) is True
+    registered_services = {service for domain, service in hass.services.registered if domain == DOMAIN}
+    assert registered_services == ALL_SERVICES
+
+
+@pytest.mark.anyio
 async def test_entry_setup_success() -> None:
-    """Test full entry setup registering coordinator, platforms, services, and listeners."""
+    """Test full entry setup registering coordinator in runtime_data, platforms, and listeners."""
     hass = _build_hass()
     entry = _build_mock_entry()
 
     with (
-        patch("custom_components.adb_mdns.load_private_key", return_value=MagicMock()),
+        patch("custom_components.adb_mdns.load_private_key", return_value=MagicMock()) as mock_load_key,
         patch.object(AndroidTvAdbCoordinator, "async_setup", new_callable=AsyncMock) as mock_setup,
         patch.object(
             AndroidTvAdbCoordinator, "async_config_entry_first_refresh", new_callable=AsyncMock
@@ -124,21 +137,21 @@ async def test_entry_setup_success() -> None:
         result = await async_setup_entry(hass, entry)
         assert result is True
 
-        # Verify coordinator initialization
+        # Verify coordinator initialization and executor usage
+        hass.async_add_executor_job.assert_awaited_once_with(mock_load_key, "MOCK_PEM_DATA")
         mock_setup.assert_awaited_once()
         mock_refresh.assert_awaited_once()
         mock_update_reg.assert_called_once()
 
-        # Verify coordinator state storage
+        # Verify coordinator stored only on entry.runtime_data (not hass.data[DOMAIN])
         assert isinstance(entry.runtime_data, AndroidTvAdbCoordinator)
-        assert hass.data[DOMAIN][entry.entry_id] is entry.runtime_data
+        assert DOMAIN not in hass.data
 
         # Verify platform forwarding
         hass.config_entries.async_forward_entry_setups.assert_awaited_once_with(entry, PLATFORMS)
 
-        # Verify services registration
-        registered_services = {service for domain, service in hass.services.registered if domain == DOMAIN}
-        assert registered_services == ALL_SERVICES
+        # Services are registered in async_setup, not async_setup_entry
+        assert hass.services.registered == {}
 
         # Verify update listener & EVENT_HOMEASSISTANT_STOP registration
         hass.bus.async_listen_once.assert_called_once()
@@ -154,45 +167,42 @@ async def test_entry_setup_success() -> None:
 
 @pytest.mark.anyio
 async def test_entry_unload_success() -> None:
-    """Test entry unload tears down coordinator, platforms, and services when last entry is removed."""
+    """Test entry unload unloads platforms before tearing down the coordinator."""
     hass = _build_hass()
     entry = _build_mock_entry()
+    call_order: list[str] = []
+
+    async def fake_unload_platforms(*_args: object) -> bool:
+        call_order.append("platforms")
+        return True
+
+    async def fake_coord_unload(_self: object) -> None:
+        call_order.append("coordinator")
+
+    hass.config_entries.async_unload_platforms = AsyncMock(side_effect=fake_unload_platforms)
 
     with (
         patch("custom_components.adb_mdns.load_private_key", return_value=MagicMock()),
         patch.object(AndroidTvAdbCoordinator, "async_setup", new_callable=AsyncMock),
         patch.object(AndroidTvAdbCoordinator, "async_config_entry_first_refresh", new_callable=AsyncMock),
-        patch.object(AndroidTvAdbCoordinator, "async_unload", new_callable=AsyncMock) as mock_unload,
+        patch.object(AndroidTvAdbCoordinator, "async_unload", autospec=True, side_effect=fake_coord_unload),
         patch.object(AndroidTvAdbCoordinator, "async_update_device_registry"),
     ):
-        # 1. Setup entry
         await async_setup_entry(hass, entry)
-        assert entry.entry_id in hass.data[DOMAIN]
-        assert len(hass.services.registered) == len(ALL_SERVICES)
-
-        # 2. Unload entry
         unload_result = await async_unload_entry(hass, entry)
         assert unload_result is True
-
-        # Verify coordinator unloaded and platforms unloaded
-        mock_unload.assert_awaited_once()
+        assert call_order == ["platforms", "coordinator"]
         hass.config_entries.async_unload_platforms.assert_awaited_once_with(entry, PLATFORMS)
-
-        # Verify entry cleaned up from hass.data
-        assert entry.entry_id not in hass.data[DOMAIN]
-        assert hass.data[DOMAIN] == {}
-
-        # Verify services unregistered since no entries remain
-        registered_services = {service for domain, service in hass.services.registered if domain == DOMAIN}
-        assert registered_services == set()
 
 
 @pytest.mark.anyio
 async def test_multi_entry_service_survival() -> None:
-    """Test services survive unloading one entry if another entry is still registered (multi-tenancy)."""
+    """Test services registered in async_setup survive unloading all entries."""
     hass = _build_hass()
     entry1 = _build_mock_entry(entry_id="entry_bedroom", host="192.168.50.11")
     entry2 = _build_mock_entry(entry_id="entry_living_room", host="192.168.50.12")
+
+    assert await async_setup(hass, {}) is True
 
     with (
         patch("custom_components.adb_mdns.load_private_key", return_value=MagicMock()),
@@ -201,23 +211,15 @@ async def test_multi_entry_service_survival() -> None:
         patch.object(AndroidTvAdbCoordinator, "async_unload", new_callable=AsyncMock),
         patch.object(AndroidTvAdbCoordinator, "async_update_device_registry"),
     ):
-        # Setup both entries
         await async_setup_entry(hass, entry1)
         await async_setup_entry(hass, entry2)
-
-        assert len(hass.data[DOMAIN]) == 2
         assert len(hass.services.registered) == len(ALL_SERVICES)
 
-        # Unload entry1: services MUST still be registered because entry2 is active
         await async_unload_entry(hass, entry1)
-        assert entry1.entry_id not in hass.data[DOMAIN]
-        assert entry2.entry_id in hass.data[DOMAIN]
         assert len(hass.services.registered) == len(ALL_SERVICES)
 
-        # Unload entry2: now that hass.data[DOMAIN] is empty, services MUST be unregistered
         await async_unload_entry(hass, entry2)
-        assert hass.data[DOMAIN] == {}
-        assert len(hass.services.registered) == 0
+        assert len(hass.services.registered) == len(ALL_SERVICES)
 
 
 @pytest.mark.anyio
@@ -253,21 +255,19 @@ async def test_update_listener_applies_live_and_reloads_when_unloaded() -> None:
 
 
 @pytest.mark.anyio
-async def test_entry_unload_fallback_without_runtime_data() -> None:
-    """Test async_unload_entry falls back to hass.data[DOMAIN] when entry.runtime_data is missing."""
+async def test_entry_unload_skips_coordinator_when_platform_unload_fails() -> None:
+    """Test async_unload_entry does not tear down coordinator when platform unload returns False."""
     hass = _build_hass()
+    hass.config_entries.async_unload_platforms = AsyncMock(return_value=False)
     entry = _build_mock_entry()
-    entry.runtime_data = None
 
-    mock_coordinator = MagicMock(spec=AndroidTvAdbCoordinator)
-    mock_coordinator.async_unload = AsyncMock()
-
-    hass.data[DOMAIN] = {entry.entry_id: mock_coordinator}
+    coord = AndroidTvAdbCoordinator(hass, entry, MagicMock())
+    coord.async_unload = AsyncMock()  # type: ignore[method-assign]
+    entry.runtime_data = coord
 
     unload_ok = await async_unload_entry(hass, entry)
-    assert unload_ok is True
-    mock_coordinator.async_unload.assert_awaited_once()
-    assert entry.entry_id not in hass.data[DOMAIN]
+    assert unload_ok is False
+    coord.async_unload.assert_not_awaited()
 
 
 @pytest.mark.anyio

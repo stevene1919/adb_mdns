@@ -5,6 +5,27 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from homeassistant.helpers import device_registry as dr
+
+_INVALID_MACS = {
+    "ff:ff:ff:ff:ff:ff",
+    "02:00:00:00:00:00",
+    "00:00:00:00:00:00",
+}
+
+
+def normalize_mac(mac: str | None) -> str | None:
+    """Normalize a MAC address and filter out placeholder/broadcast addresses."""
+    if not mac:
+        return None
+    format_mac = getattr(dr, "format_mac", None)
+    cleaned = format_mac(mac) if callable(format_mac) else mac.strip().replace("-", ":").lower()
+    cleaned = str(cleaned).strip().lower()
+    if len(cleaned) != 17 or cleaned in _INVALID_MACS:
+        return None
+    return cleaned
+
+
 DOMAIN = "adb_mdns"
 
 

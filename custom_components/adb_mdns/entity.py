@@ -9,7 +9,7 @@ from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, normalize_mac
 from .coordinator import AndroidTvAdbCoordinator
 
 
@@ -60,7 +60,6 @@ class AndroidTvAdbEntity(CoordinatorEntity[AndroidTvAdbCoordinator]):
             sw_version=sw_version,
             serial_number=serial_number,
         )
-        if mac := props.get("mac"):
-            cleaned_mac = mac.replace("-", ":").lower()
+        if cleaned_mac := normalize_mac(props.get("mac")):
             info["connections"] = {(CONNECTION_NETWORK_MAC, cleaned_mac)}
         return info

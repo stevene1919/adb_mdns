@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_PRIVATE_KEY, DOMAIN
 from .coordinator import AndroidTvAdbCoordinator
 from .core import AndroidTvAdbClient, load_private_key
-from .services import async_setup_services, async_unload_services
+from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [
     Platform.MEDIA_PLAYER,
@@ -105,17 +108,20 @@ async def async_remove_config_entry_device(
     return not bool(active_identifiers & identifiers)
 
 
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Set up the Android TV ADB integration and register domain services."""
+    async_setup_services(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry) -> bool:
     """Set up Android TV ADB from a config entry."""
-    hass.data.setdefault(DOMAIN, {})
-
     host = entry.data[CONF_HOST]
     port = entry.data.get(CONF_PORT, 0)
     pem = entry.data[CONF_PRIVATE_KEY]
 
     # Offload crypto key load from event loop
-    loop = asyncio.get_running_loop()
-    key = await loop.run_in_executor(None, load_private_key, pem)
+    key = await hass.async_add_executor_job(load_private_key, pem)
 
     client = AndroidTvAdbClient(host=host, port=port, key=key)
     coordinator = AndroidTvAdbCoordinator(hass=hass, entry=entry, client=client)
@@ -124,7 +130,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry)
     await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = coordinator
-    hass.data[DOMAIN][entry.entry_id] = coordinator
 
     # Migrate legacy unique_ids and device registry identifiers
     await async_migrate_entity_unique_ids(hass, entry)
@@ -135,9 +140,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry)
 
     # Perform live device registry enrichment after entity platforms are registered
     coordinator.async_update_device_registry()
-
-    # Register custom services
-    async_setup_services(hass)
 
     async def _async_close_on_stop(_event: Event) -> None:
         """Close ADB connection and cancel background tasks on Home Assistant stop."""
@@ -153,12 +155,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry)
 
 async def update_listener(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry) -> None:
     """Handle options update live in-place without dropping the ADB connection."""
-    coordinator: AndroidTvAdbCoordinator | None = (
-        entry.runtime_data
-        if hasattr(entry, "runtime_data") and isinstance(entry.runtime_data, AndroidTvAdbCoordinator)
-        else hass.data.get(DOMAIN, {}).get(entry.entry_id)
-    )
-    if coordinator is not None:
+    coordinator = getattr(entry, "runtime_data", None)
+    if isinstance(coordinator, AndroidTvAdbCoordinator):
         coordinator.async_apply_options()
         return
     await hass.config_entries.async_reload(entry.entry_id)
@@ -166,18 +164,9 @@ async def update_listener(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry) -
 
 async def async_unload_entry(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry) -> bool:
     """Unload an Android TV ADB config entry."""
-    coordinator: AndroidTvAdbCoordinator = (
-        entry.runtime_data
-        if hasattr(entry, "runtime_data") and isinstance(entry.runtime_data, AndroidTvAdbCoordinator)
-        else hass.data[DOMAIN].get(entry.entry_id)
-    )
-    if coordinator is not None:
-        await coordinator.async_unload()
-
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    hass.data[DOMAIN].pop(entry.entry_id, None)
-
-    if not hass.data[DOMAIN]:
-        async_unload_services(hass)
-
+    if unload_ok:
+        coordinator = getattr(entry, "runtime_data", None)
+        if isinstance(coordinator, AndroidTvAdbCoordinator):
+            await coordinator.async_unload()
     return unload_ok
