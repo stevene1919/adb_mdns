@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ssl
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -159,6 +160,7 @@ async def test_core_wol_crypto_pairing_and_client_paths() -> None:
     assert cert is not None
     ctx = build_client_ssl_context(key)
     assert ctx is not None
+    assert ctx.minimum_version == ssl.TLSVersion.TLSv1_3
 
     # Pairing helpers
     assert len(hkdf_adb(b"secret", b"info", 16)) == 16

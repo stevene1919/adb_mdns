@@ -132,6 +132,7 @@ def _sync_pair(host: str, port: int, pin: str, key: rsa.RSAPrivateKey, timeout: 
     pkey = OpenSSL.crypto.load_privatekey(OpenSSL.crypto.FILETYPE_PEM, key_pem)
 
     ctx = OpenSSL.SSL.Context(OpenSSL.SSL.TLS_CLIENT_METHOD)
+    ctx.set_min_proto_version(OpenSSL.SSL.TLS1_3_VERSION)
     ctx.set_verify(OpenSSL.SSL.VERIFY_NONE, lambda *args: True)
     ctx.use_certificate(x509)
     ctx.use_privatekey(pkey)

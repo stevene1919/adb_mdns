@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from custom_components.adb_mdns.core.client import AndroidTvAdbClient
 from custom_components.adb_mdns.core.exceptions import AdbConnectionError, AdbTimeoutError
-from custom_components.adb_mdns.core.protocol import CLSE, OKAY, WRTE, AdbMessage, encode_packet
+from custom_components.adb_mdns.core.protocol import CLSE, CNXN, OKAY, STLS, WRTE, AdbMessage, encode_packet
 from custom_components.adb_mdns.core.stream import _AdbStream
 
 
@@ -125,6 +125,7 @@ async def test_connect_lock_serializes_concurrent_calls(adb_client):
     """Test that multiple concurrent connect() calls do not race or duplicate handshakes."""
     mock_writer = MagicMock()
     mock_writer.is_closing.return_value = False
+    mock_writer.start_tls = AsyncMock()
     mock_reader = AsyncMock()
 
     # Async side effect for readexactly so reader loop stays alive awaiting data
@@ -144,11 +145,15 @@ async def test_connect_lock_serializes_concurrent_calls(adb_client):
 
     with (
         patch.object(asyncio, "open_connection", side_effect=fake_open_conn),
+        patch.object(adb_client, "_build_ssl_context", return_value=MagicMock()),
         patch.object(adb_client, "_send_packet", new_callable=AsyncMock),
         patch.object(
             adb_client,
             "_read_direct_packet",
-            return_value=AdbMessage(0x4E584E43, 0x01000001, 4096, b""),  # CNXN
+            side_effect=[
+                AdbMessage(STLS, 1, 0, b""),
+                AdbMessage(CNXN, 0x01000001, 4096, b""),
+            ],
         ),
     ):
         # Launch 3 concurrent connect calls
@@ -164,6 +169,32 @@ async def test_connect_lock_serializes_concurrent_calls(adb_client):
         assert adb_client.is_connected
 
     await adb_client.disconnect()
+
+
+@pytest.mark.asyncio
+async def test_connect_refuses_plaintext_cnxn_without_stls(adb_client):
+    """Test connect() refuses a plaintext CNXN response when STLS is skipped."""
+    mock_writer = MagicMock()
+    mock_writer.is_closing.return_value = False
+    mock_writer.start_tls = AsyncMock()
+    mock_writer.wait_closed = AsyncMock()
+    mock_reader = AsyncMock()
+
+    with (
+        patch.object(asyncio, "open_connection", return_value=(mock_reader, mock_writer)),
+        patch.object(adb_client, "_send_packet", new_callable=AsyncMock),
+        patch.object(
+            adb_client,
+            "_read_direct_packet",
+            new_callable=AsyncMock,
+            return_value=AdbMessage(CNXN, 0x01000001, 4096, b""),
+        ),
+        pytest.raises(AdbConnectionError, match="STLS"),
+    ):
+        await adb_client.connect()
+
+    mock_writer.start_tls.assert_not_awaited()
+    assert not adb_client.is_connected
 
 
 @pytest.mark.asyncio

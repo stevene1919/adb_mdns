@@ -107,6 +107,7 @@ def build_client_ssl_context(key: rsa.RSAPrivateKey) -> ssl.SSLContext:
 
     try:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_3
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
         ctx.load_cert_chain(certfile=cert_path, keyfile=key_path)

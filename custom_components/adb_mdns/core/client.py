@@ -100,23 +100,27 @@ class AndroidTvAdbClient:
             try:
                 # 1. Send plain initial CNXN packet
                 await self._send_packet(CNXN, A_VERSION, MAX_PAYLOAD, b"host::\x00")
-                # 2. Expect STLS packet
+                # 2. Expect mandatory STLS negotiation packet (refuse plaintext ADB)
                 msg = await self._read_direct_packet(timeout=timeout)
-                if msg.cmd == STLS:
-                    _LOGGER.debug("Received STLS negotiation from %s:%s, upgrading to TLS 1.3", self.host, self.port)
-                    await self._send_packet(STLS, msg.arg0, 0, b"")
-                    if self._ssl_ctx is None:
-                        loop = asyncio.get_running_loop()
-                        self._ssl_ctx = await loop.run_in_executor(None, self._build_ssl_context)
-                    if self._writer is None:
-                        raise AdbConnectionError("Writer is closed")
-                    await self._writer.start_tls(self._ssl_ctx)
-                    try:
-                        msg = await self._read_direct_packet(timeout=4.0)
-                    except (TimeoutError, AdbTimeoutError):
-                        _LOGGER.debug("Re-sending CNXN over active TLS channel")
-                        await self._send_packet(CNXN, A_VERSION, MAX_PAYLOAD, b"host::\x00")
-                        msg = await self._read_direct_packet(timeout=timeout)
+                if msg.cmd == AUTH:
+                    raise AdbAuthError("Device rejected connection: not paired with this key")
+                if msg.cmd != STLS:
+                    raise AdbConnectionError(f"Expected STLS negotiation, got {msg.cmd_name}; plaintext ADB is refused")
+
+                _LOGGER.debug("Received STLS negotiation from %s:%s, upgrading to TLS 1.3", self.host, self.port)
+                await self._send_packet(STLS, msg.arg0, 0, b"")
+                if self._ssl_ctx is None:
+                    loop = asyncio.get_running_loop()
+                    self._ssl_ctx = await loop.run_in_executor(None, self._build_ssl_context)
+                if self._writer is None:
+                    raise AdbConnectionError("Writer is closed")
+                await self._writer.start_tls(self._ssl_ctx)
+                try:
+                    msg = await self._read_direct_packet(timeout=4.0)
+                except (TimeoutError, AdbTimeoutError):
+                    _LOGGER.debug("Re-sending CNXN over active TLS channel")
+                    await self._send_packet(CNXN, A_VERSION, MAX_PAYLOAD, b"host::\x00")
+                    msg = await self._read_direct_packet(timeout=timeout)
 
                 if msg.cmd == AUTH:
                     raise AdbAuthError("Device rejected connection: not paired with this key")
