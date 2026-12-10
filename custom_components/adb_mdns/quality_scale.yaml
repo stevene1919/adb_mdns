@@ -44,9 +44,7 @@ rules:
   log-when-unavailable: done
   parallel-updates: done
   reauthentication-flow: done
-  test-coverage:
-    status: todo
-    comment: "Overall coverage is ~80%+; remaining gaps are primarily hardware TLS socket pairing in core/pairing.py."
+  test-coverage: done
 
   # Gold
   devices: done
