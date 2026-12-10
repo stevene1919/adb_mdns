@@ -85,7 +85,8 @@ class CoordinatorLifecycleMixin:
             _LOGGER.debug("Initial setup connection deferred: %s", err)
 
         try:
-            aiozc = zeroconf.async_get_async_zeroconf(self.hass)  # type: ignore[attr-defined]
+            zc_mod: Any = zeroconf
+            aiozc = zc_mod.async_get_async_zeroconf(self.hass)
             if inspect.isawaitable(aiozc):
                 aiozc = await aiozc
             if not aiozc or not getattr(aiozc, "zeroconf", None):

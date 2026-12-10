@@ -46,7 +46,8 @@ async def async_discover_mdns_ports(
     connect_port = 0
 
     try:
-        aiozc = zeroconf.async_get_async_zeroconf(hass)  # type: ignore[attr-defined]
+        zc_mod: Any = zeroconf
+        aiozc = zc_mod.async_get_async_zeroconf(hass)
         if inspect.isawaitable(aiozc):
             aiozc = await aiozc
         if not aiozc or not getattr(aiozc, "zeroconf", None):

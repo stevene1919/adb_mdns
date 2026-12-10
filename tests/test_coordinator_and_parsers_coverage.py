@@ -108,7 +108,11 @@ async def test_lifecycle_setup_background_and_unload() -> None:
     with (
         patch.object(coord, "async_discover_port", new_callable=AsyncMock, return_value=41234),
         patch.object(coord, "_async_initial_background_load", new_callable=AsyncMock),
-        patch("custom_components.adb_mdns.coordinator.lifecycle.zeroconf.async_get_async_zeroconf", fake_get_aiozc),
+        patch(
+            "custom_components.adb_mdns.coordinator.lifecycle.zeroconf.async_get_async_zeroconf",
+            fake_get_aiozc,
+            create=True,
+        ),
         patch(
             "custom_components.adb_mdns.coordinator.lifecycle.AsyncServiceBrowser",
             return_value=mock_browser,
@@ -127,6 +131,7 @@ async def test_lifecycle_setup_background_and_unload() -> None:
     with patch(
         "custom_components.adb_mdns.coordinator.lifecycle.zeroconf.async_get_async_zeroconf",
         side_effect=RuntimeError("zc fail"),
+        create=True,
     ):
         await coord.async_setup()
 
@@ -217,12 +222,17 @@ async def test_bluetooth_discovery_and_actions_mixins() -> None:
     async def awaitable_none(_hass):
         return None
 
-    with patch("custom_components.adb_mdns.coordinator.discovery.zeroconf.async_get_async_zeroconf", awaitable_none):
+    with patch(
+        "custom_components.adb_mdns.coordinator.discovery.zeroconf.async_get_async_zeroconf",
+        awaitable_none,
+        create=True,
+    ):
         assert await coord.async_discover_port(timeout=0.05) == 0
 
     with patch(
         "custom_components.adb_mdns.coordinator.discovery.zeroconf.async_get_async_zeroconf",
         side_effect=RuntimeError("err"),
+        create=True,
     ):
         assert await coord.async_discover_port(timeout=0.05) == 0
 

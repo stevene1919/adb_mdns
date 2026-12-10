@@ -5,17 +5,20 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import callback
 
-try:
+if TYPE_CHECKING:
     from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
-except ImportError:  # Home Assistant < 2025.2
-    from homeassistant.components.zeroconf import ZeroconfServiceInfo
+else:
+    try:
+        from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+    except ImportError:  # Home Assistant < 2025.2
+        from homeassistant.components.zeroconf import ZeroconfServiceInfo
 
 from .const import (
     CONF_PAIRING_PORT,
