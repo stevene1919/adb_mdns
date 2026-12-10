@@ -4,7 +4,9 @@ All notable changes and user-facing improvements to the **ADB mDNS** integration
 
 ---
 
-## [Unreleased]
+## [1.0.3] - 2026-12-10 — 🔒 Security Hardening, Live Options & HA Core Alignment
+
+This release fixes `MappingProxyType` options handling for sub-10s polling (#2), hardens TLS 1.3 transport and CI security, aligns lifecycle/diagnostics with Home Assistant Core patterns, and raises test coverage to 95%.
 
 ### 🌟 What's New & Fixed
 
@@ -23,8 +25,17 @@ All notable changes and user-facing improvements to the **ADB mDNS** integration
   - **Clean Shutdown**: Registered `EVENT_HOMEASSISTANT_STOP` to unload the coordinator and close the ADB TLS socket cleanly on Home Assistant stop/restart.
   - **Quality Scale & Device Registry**: Updated device identifier migrations from deprecated `merge_identifiers` to `new_identifiers`, added `async_remove_config_entry_device` (`stale-devices`), added `PARALLEL_UPDATES` across all remaining platforms, deduplicated unavailable/recovery logging, and kept diagnostic connectivity/status/debug entities available while offline.
 
+- 🔒 **Security & Supply-Chain Hardening**:
+  - **Mandatory `STLS` & TLS 1.3 Floor**: `AndroidTvAdbClient.connect()` now requires `STLS` negotiation and refuses plaintext `CNXN` downgrades; `core/crypto.py` and `core/pairing.py` enforce TLS 1.3 minimum protocol versions.
+  - **CI/CD & Vulnerability Policy**: Added `SECURITY.md`, scoped `permissions: contents: read` on CI workflows, hardened `release.yml` shell environment variables, and configured 7-day supply-chain cooldowns and grouped PRs in `.github/dependabot.yml`.
+
+- 🏛️ **HA Core Lifecycle, MAC Filtering & Diagnostics**:
+  - **Service Setup & Unload Order**: Registered domain services once in `async_setup()` (`action-setup`), removed redundant `hass.data[DOMAIN]` storage in favor of `entry.runtime_data`, unloaded platforms before tearing down the coordinator, and switched key loading to `hass.async_add_executor_job()`.
+  - **Placeholder MAC Filtering**: Added `normalize_mac()` to reject broadcast/placeholder MACs (`ff:ff:ff:ff:ff:ff`, `02:00:00:00:00:00`, `00:00:00:00:00:00`) before registering `CONNECTION_NETWORK_MAC`.
+  - **Enriched Diagnostics**: Included redacted Home Assistant device registry and entity registry/state snapshots in `diagnostics.py`.
+
 - 🧪 **Typing, CI & Test Coverage**:
-  - Enabled strict `mypy` checking (`0` errors across all 44 source files), expanded Ruff checks, hardened `.gitignore`, added HA <2025.2 `ZeroconfServiceInfo` import fallback, and expanded the unit test suite (`94 passed`, 84% coverage).
+  - Enabled strict `mypy` checking (`0` errors), expanded Ruff/Bandit checks, hardened `.gitignore`, added HA <2025.2 `ZeroconfServiceInfo` import fallback, expanded the unit test suite to **113 passed (95% coverage)** including full SPAKE2 + TLS 1.3 pairing tests, and marked Silver-tier `test-coverage: done` in `quality_scale.yaml`.
 
 ---
 

@@ -12,7 +12,7 @@
   "issue_tracker": "https://github.com/stevene1919/adb_mdns/issues",
   "quality_scale": "bronze",
   "requirements": [],
-  "version": "1.0.2",
+  "version": "1.0.3",
   "zeroconf": [
     {
       "type": "_adb-tls-connect._tcp.local."
