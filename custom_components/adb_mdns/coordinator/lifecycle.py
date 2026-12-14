@@ -45,6 +45,7 @@ class CoordinatorLifecycleMixin:
     _browser: AsyncServiceBrowser | None
     _last_cpu_times: tuple[int, int] | None
     _last_screencap_hash: str | None
+    _health_failed_logged: bool
 
     async def _async_initial_background_load(self: Any) -> None:
         """Asynchronously load device properties, installed apps, and initial health telemetry in background."""
@@ -317,6 +318,20 @@ class CoordinatorLifecycleMixin:
             if inp_str := sections.get("INPUTS"):
                 self.inputs = parse_tv_inputs(inp_str, with_cec=enable_cec)
         except Exception as err:
-            _LOGGER.debug("Health poll failed on %s: %s", self.host, err)
+            if not self._health_failed_logged:
+                self._health_failed_logged = True
+                _LOGGER.warning(
+                    "Health poll failed on %s: %s. Temperature, CPU load, memory, storage, "
+                    "power reasons, Bluetooth, recents and settings will not update until it "
+                    "succeeds",
+                    self.host,
+                    err,
+                )
+            else:
+                _LOGGER.debug("Health poll still failing on %s: %s", self.host, err)
+        else:
+            if self._health_failed_logged:
+                self._health_failed_logged = False
+                _LOGGER.info("Health poll recovered on %s", self.host)
         finally:
             self._last_health_time = time.time()

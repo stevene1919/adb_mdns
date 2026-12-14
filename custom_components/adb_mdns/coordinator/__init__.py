@@ -80,6 +80,7 @@ class AndroidTvAdbCoordinator(
         self._consecutive_timeouts: int = 0
         self._last_props_attempt_time: float = 0.0
         self._unavailable_logged: bool = False
+        self._health_failed_logged: bool = False
         self.max_volume: float = 15.0
         self.installed_apps: list[str] = []
         self.running_apps: list[str] = []
