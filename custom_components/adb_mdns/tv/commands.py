@@ -118,7 +118,7 @@ def build_health_command(include_inputs: bool) -> str:
             "BT",
             "dumpsys bluetooth_manager 2>/dev/null | grep -m1 -E '^ *enabled:'; "
             "dumpsys bluetooth_manager 2>/dev/null | sed -n '/Bonded devices:/,/^ *$/p'; "
-            "dumpsys bluetooth_manager 2>/dev/null | grep -E "
+            "dumpsys bluetooth_manager 2>/dev/null | grep -m 200 -E "
             "'last_active_time=.*profile connection policy|mActiveDevice:|=== A2dpStateMachine for|"
             "mConnectionState:|StateMachine: name=A2dpStateMachine|^    [0-9A-FX:]{17} : [0-9]+'",
         ),
