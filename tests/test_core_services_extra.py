@@ -81,7 +81,7 @@ async def test_all_services_dispatch_and_target_resolution() -> None:
     hass.data[DOMAIN] = {"e1": coord}
 
     async_setup_services(hass)
-    assert len(registered) == 12
+    assert len(registered) == 15
 
     # Test single-device implicit target across all services
     res = await registered[f"{DOMAIN}.{SERVICE_ADB_COMMAND}"](  # type: ignore[operator]

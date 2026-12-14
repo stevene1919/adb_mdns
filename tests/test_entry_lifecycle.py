@@ -28,7 +28,9 @@ from custom_components.adb_mdns.const import (
     SERVICE_ADB_COMMAND,
     SERVICE_CONNECT_BLUETOOTH,
     SERVICE_DISCONNECT_BLUETOOTH,
+    SERVICE_DOWNLOAD,
     SERVICE_LAUNCH_APP,
+    SERVICE_LEARN_SENDEVENT,
     SERVICE_PAIR_BLUETOOTH,
     SERVICE_SEARCH,
     SERVICE_SEND_KEY,
@@ -37,6 +39,7 @@ from custom_components.adb_mdns.const import (
     SERVICE_START_SCREENSAVER,
     SERVICE_STOP_APP,
     SERVICE_TRIM_CACHES,
+    SERVICE_UPLOAD,
 )
 from custom_components.adb_mdns.coordinator import AndroidTvAdbCoordinator
 
@@ -53,6 +56,9 @@ ALL_SERVICES = {
     SERVICE_PAIR_BLUETOOTH,
     SERVICE_CONNECT_BLUETOOTH,
     SERVICE_DISCONNECT_BLUETOOTH,
+    SERVICE_LEARN_SENDEVENT,
+    SERVICE_DOWNLOAD,
+    SERVICE_UPLOAD,
 }
 
 

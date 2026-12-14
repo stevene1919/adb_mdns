@@ -293,10 +293,11 @@ def test_services_target_helpers_and_resolution() -> None:
 
 @pytest.mark.asyncio
 async def test_remote_edge_cases() -> None:
-    """Test AndroidTvAdbRemote.is_on when data is None and invalid repeat/delay/key."""
+    """Test AndroidTvAdbRemote.is_on, raw ADB commands, and unknown single-token validation."""
     coord = MagicMock(spec=AndroidTvAdbCoordinator)
     coord.data = None
     coord.async_send_key = AsyncMock()
+    coord.async_run_command = AsyncMock(return_value="")
     entry = MagicMock()
     entry.entry_id = "e1"
     entry.data = {}
@@ -306,5 +307,8 @@ async def test_remote_edge_cases() -> None:
     assert remote.is_on is False
 
     with patch("custom_components.adb_mdns.remote.asyncio.sleep", new_callable=AsyncMock):
-        await remote.async_send_command(["UNKNOWN_XYZ", "HOME"], num_repeats="bad", delay_secs="bad")
+        with pytest.raises(ServiceValidationError):
+            await remote.async_send_command(["UNKNOWN_XYZ"], num_repeats="bad", delay_secs="bad")
+        await remote.async_send_command(["HOME", "input keyevent 3"], num_repeats=1, delay_secs=0)
     coord.async_send_key.assert_awaited_once()
+    coord.async_run_command.assert_awaited_once_with("input keyevent 3")

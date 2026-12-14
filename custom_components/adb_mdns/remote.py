@@ -10,6 +10,7 @@ from typing import Any
 from homeassistant.components.remote import RemoteEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
@@ -17,6 +18,7 @@ from .const import (
     CONF_KEY_REPEAT,
     DEFAULT_KEY_DELAY,
     DEFAULT_KEY_REPEAT,
+    DOMAIN,
     get_entry_option,
 )
 from .coordinator import AndroidTvAdbCoordinator
@@ -90,11 +92,17 @@ class AndroidTvAdbRemote(AndroidTvAdbEntity, RemoteEntity):
 
         for _ in range(num_repeats):
             for cmd in command:
-                keycode = resolve_key(cmd)
-                if keycode is None:
-                    _LOGGER.warning("Unknown keycode or command: '%s'", cmd)
-                    continue
-
-                await self.coordinator.async_send_key(keycode)
+                cleaned = str(cmd).strip()
+                keycode = resolve_key(cleaned)
+                if keycode is not None:
+                    await self.coordinator.async_send_key(keycode)
+                elif " " in cleaned or "/" in cleaned:
+                    await self.coordinator.async_run_command(cleaned)
+                else:
+                    raise ServiceValidationError(
+                        f"Unknown keycode or command: '{cleaned}'",
+                        translation_domain=DOMAIN,
+                        translation_key="unknown_key",
+                    )
                 if delay_secs > 0:
                     await asyncio.sleep(delay_secs)

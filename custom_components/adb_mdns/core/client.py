@@ -221,6 +221,7 @@ class AndroidTvAdbClient:
                     if stream.remote_id is None:
                         stream.remote_id = arg0
                         stream.opened.set()
+                    stream.write_ready.set()
                 elif cmd == WRTE:
                     await stream.queue.put(payload)
                     # Acknowledge data so the device keeps transmitting
@@ -307,6 +308,37 @@ class AndroidTvAdbClient:
             stream.close()
             self._streams.pop(stream.local_id, None)
 
+    async def _write_stream(self, stream: _AdbStream, data: bytes, timeout: float = 12.0) -> None:
+        """Send data over an opened ADB stream, waiting for OKAY flow-control."""
+        if stream.remote_id is None:
+            raise AdbConnectionError("ADB stream is not open for writing")
+        for offset in range(0, len(data), self._max_payload):
+            if stream.error is not None:
+                raise stream.error
+            if stream.done.is_set():
+                raise AdbConnectionError("ADB stream closed during write")
+            chunk = data[offset : offset + self._max_payload]
+            stream.write_ready.clear()
+            await self._send_packet(WRTE, stream.local_id, stream.remote_id, chunk)
+            try:
+                await asyncio.wait_for(stream.write_ready.wait(), timeout=timeout)
+            except TimeoutError as err:
+                raise AdbTimeoutError("Timed out waiting for ADB stream write acknowledgment") from err
+            if stream.error is not None:
+                raise stream.error
+            if stream.done.is_set():
+                raise AdbConnectionError("ADB stream closed during write")
+
+    async def _close_stream(self, stream: _AdbStream) -> None:
+        """Send CLSE if open, mark stream closed, and unregister it."""
+        if stream.remote_id is not None:
+            try:
+                await self._send_packet(CLSE, stream.local_id, stream.remote_id, b"")
+            except Exception:
+                pass
+        stream.close()
+        self._streams.pop(stream.local_id, None)
+
     async def exec_raw(self, command: str, timeout: float = 12.0) -> bytes:
         """Execute a binary command via exec: service (bypasses PTY CRLF mangling)."""
         stream = await self._open_service_stream(f"exec:{command}", timeout=timeout)
@@ -321,6 +353,25 @@ class AndroidTvAdbClient:
         """Execute a shell command on the device and return decoded string output."""
         raw = await self.shell_raw(command, timeout=timeout)
         return raw.decode("utf-8", errors="replace")
+
+    async def pull_bytes(self, device_path: str, timeout: float = 30.0) -> bytes:
+        """Pull a file from the device via ADB ``sync:``."""
+        from .sync import async_pull_bytes
+
+        return await async_pull_bytes(self, device_path, timeout=timeout)
+
+    async def push_bytes(
+        self,
+        device_path: str,
+        data: bytes,
+        mode: int = 0o100644,
+        mtime: int = 0,
+        timeout: float = 30.0,
+    ) -> None:
+        """Push bytes to a file on the device via ADB ``sync:``."""
+        from .sync import async_push_bytes
+
+        await async_push_bytes(self, device_path, data, mode=mode, mtime=mtime, timeout=timeout)
 
     async def alive(self, timeout: float = 3.0) -> bool:
         """Probe connection liveness with a lightweight shell ping."""

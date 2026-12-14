@@ -39,6 +39,7 @@ from .const import (
     SERVICE_STOP_APP,
     SERVICE_TRIM_CACHES,
 )
+from .services_extra import EXTRA_SERVICES, async_setup_extra_services
 from .services_target import (
     _resolve_service_targets,
     _target_selector_fields,
@@ -308,6 +309,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_DISCONNECT_BLUETOOTH, handle_disconnect_bluetooth, schema=schema_disconnect_bluetooth
     )
 
+    async_setup_extra_services(hass)
+
 
 def async_unload_services(hass: HomeAssistant) -> None:
     """Remove all registered services when no config entries remain."""
@@ -324,6 +327,7 @@ def async_unload_services(hass: HomeAssistant) -> None:
         SERVICE_PAIR_BLUETOOTH,
         SERVICE_CONNECT_BLUETOOTH,
         SERVICE_DISCONNECT_BLUETOOTH,
+        *EXTRA_SERVICES,
     ]
     for s in services:
         if hass.services.has_service(DOMAIN, s):

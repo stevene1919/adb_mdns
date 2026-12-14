@@ -36,6 +36,7 @@ from .discovery import CoordinatorDiscoveryMixin
 from .lifecycle import CoordinatorLifecycleMixin
 from .poller import CoordinatorPollerMixin
 from .registry import CoordinatorRegistryMixin
+from .transfer import CoordinatorTransferMixin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ class AndroidTvAdbCoordinator(
     CoordinatorRegistryMixin,
     CoordinatorLifecycleMixin,
     CoordinatorPollerMixin,
+    CoordinatorTransferMixin,
     DataUpdateCoordinator[dict[str, Any]],
 ):
     """Coordinator to manage fetching Android TV status via ADB over TLS 1.3."""

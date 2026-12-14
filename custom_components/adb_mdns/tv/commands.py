@@ -43,7 +43,8 @@ def build_status_poll_command(is_tv: bool = True) -> str:
     """Build fast status poll command string."""
     parts = [
         _section(
-            "POWER", "dumpsys power 2>&1 | grep -m1 -E 'mWakefulness=|Display Power: state=|mScreenOn=|Failed to write'"
+            "POWER",
+            "dumpsys power 2>&1 | awk '/mWakefulness=|Display Power: state=|mScreenOn=|Failed to write/{if(!p){print;p=1}} /Wake Locks: size=/{print;exit}'",
         ),
         _section(
             "ACT",
@@ -208,8 +209,28 @@ def volume_set(level: int) -> str:
 
 
 def volume_adjust(direction: str) -> str:
-    """``direction`` is one of ``raise``, ``lower``, ``same``, ``mute``, ``unmute``, ``toggle_mute``."""
+    """``direction`` is one of ``raise``, ``lower``, ``same``."""
     return f"cmd media_session volume --stream 3 --adj {direction} 2>/dev/null"
+
+
+CMD_AUDIO_MUTED = "dumpsys audio 2>/dev/null | awk '/- STREAM_MUSIC:/ && !s{s=1;c=13} c>0{print;c--}'"
+
+
+def strip_adb_shell_prefix(command: str) -> str:
+    """Strip an accidental leading ``adb shell `` prefix from a shell command."""
+    stripped = command.strip()
+    if stripped[:10].lower() == "adb shell ":
+        return stripped[10:].strip()
+    return stripped
+
+
+def learn_sendevent_cmd(timeout_s: int = 8) -> str:
+    """Capture remote ``getevent`` input for ``timeout_s`` seconds (clamped 1..30)."""
+    t = max(1, min(30, int(timeout_s)))
+    return (
+        f"( getevent ) & pid=$!; ( sleep {t} && kill -HUP $pid ) 2>/dev/null & watcher=$!; "
+        "if wait $pid 2>/dev/null; then kill -HUP $watcher 2>/dev/null; wait $watcher 2>/dev/null; fi"
+    )
 
 
 CMD_TRIM_CACHES = (

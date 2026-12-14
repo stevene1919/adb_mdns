@@ -15,6 +15,7 @@ from ..const import (
     CONF_HEALTH_INTERVAL,
     CONF_PORT,
     CONF_SCREENCAP_INTERVAL,
+    CONF_STATE_DETECTION_RULES,
     DEFAULT_HEALTH_INTERVAL,
     DEFAULT_SCREENCAP_INTERVAL,
     get_entry_option,
@@ -32,6 +33,7 @@ from ..tv import (
     app_name,
     build_status_poll_command,
     current_position,
+    evaluate_state_detection_rules,
     is_launcher,
     parse_active_hdmi,
     parse_audio,
@@ -41,6 +43,7 @@ from ..tv import (
     parse_keyboard_text,
     parse_media_sessions,
     parse_uptime_ms,
+    parse_wake_lock_size,
     pick_media_session,
     split_sections,
 )
@@ -120,6 +123,7 @@ class CoordinatorPollerMixin:
 
             # 1. Power / Wakefulness / Screen state
             pwr_str = sections.get("POWER", output)
+            data["wake_lock_size"] = parse_wake_lock_size(pwr_str)
             is_awake = parse_awake(pwr_str)
             if is_awake is None:
                 try:
@@ -188,15 +192,33 @@ class CoordinatorPollerMixin:
             # Fallback to dumpsys audio playback state when MediaSession is idle/missing
             audio_playback = parse_audio_playback_state(sections.get("AUDIO_STATE", ""))
             data["audio_state"] = audio_playback
-            if data["state"] == MediaPlayerState.IDLE and not is_launcher(current_app):
-                if audio_playback == "playing":
-                    data["state"] = MediaPlayerState.PLAYING
-                elif audio_playback == "paused":
-                    data["state"] = MediaPlayerState.PAUSED
 
-            # Launcher is IDLE
-            if is_launcher(current_app) and data["state"] != MediaPlayerState.PLAYING:
-                data["state"] = MediaPlayerState.IDLE
+            raw_rules = get_entry_option(self.entry, CONF_STATE_DETECTION_RULES, None)
+            custom_state = evaluate_state_detection_rules(
+                raw_rules,
+                current_app,
+                media_session_state=data.get("media_session_state"),
+                wake_lock_size=data.get("wake_lock_size"),
+                audio_state=audio_playback,
+            )
+            if custom_state is not None:
+                data["state"] = {
+                    "off": MediaPlayerState.OFF,
+                    "idle": MediaPlayerState.IDLE,
+                    "standby": MediaPlayerState.IDLE,
+                    "playing": MediaPlayerState.PLAYING,
+                    "paused": MediaPlayerState.PAUSED,
+                }[custom_state]
+            else:
+                if data["state"] == MediaPlayerState.IDLE and not is_launcher(current_app):
+                    if audio_playback == "playing":
+                        data["state"] = MediaPlayerState.PLAYING
+                    elif audio_playback == "paused":
+                        data["state"] = MediaPlayerState.PAUSED
+
+                # Launcher is IDLE
+                if is_launcher(current_app) and data["state"] != MediaPlayerState.PLAYING:
+                    data["state"] = MediaPlayerState.IDLE
 
             # 4. Stream Music Volume & Mute
             audio_str = sections.get("AUDIO", output)

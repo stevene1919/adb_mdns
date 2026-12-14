@@ -22,6 +22,8 @@ _RE_WAKE_LOCK = re.compile(
     r"^\s*(PARTIAL_WAKE_LOCK|FULL_WAKE_LOCK|SCREEN_\w+_WAKE_LOCK|DOZE_WAKE_LOCK|DRAW_WAKE_LOCK)\s+'([^']*)'",
     re.MULTILINE,
 )
+_RE_WAKE_LOCK_SIZE = re.compile(r"Wake Locks:\s*size=(\d+)")
+_RE_GETEVENT = re.compile(r"^\s*(/\S+):\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s*$")
 
 
 def parse_awake(power: str) -> bool | None:
@@ -84,6 +86,24 @@ def parse_power_reasons(text: str) -> dict[str, Any]:
         {"kind": m.group(1).removesuffix("_WAKE_LOCK").lower(), "tag": m.group(2)} for m in _RE_WAKE_LOCK.finditer(text)
     ]
     return {"last_wake_reason": wake, "last_sleep_reason": sleep, "wake_locks": locks}
+
+
+def parse_wake_lock_size(power: str) -> int | None:
+    """Parse ``Wake Locks: size=N`` from ``dumpsys power``."""
+    if m := _RE_WAKE_LOCK_SIZE.search(power):
+        return int(m.group(1))
+    return None
+
+
+def parse_getevent_output(output: str) -> str:
+    """Convert ``getevent`` hex lines into ``sendevent`` shell commands."""
+    cmds: list[str] = []
+    for line in output.splitlines():
+        if m := _RE_GETEVENT.match(line):
+            dev = m.group(1)
+            vals = [int(m.group(i), 16) for i in (2, 3, 4)]
+            cmds.append(f"sendevent {dev} {vals[0]} {vals[1]} {vals[2]}")
+    return " && ".join(cmds)
 
 
 # Backward compatibility aliases

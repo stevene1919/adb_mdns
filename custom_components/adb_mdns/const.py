@@ -64,6 +64,7 @@ CONF_KEY_REPEAT = "key_repeat"
 CONF_VOLUME_STEP_FALLBACK = "volume_step_fallback"
 CONF_TURN_ON_COMMAND = "turn_on_command"
 CONF_TURN_OFF_COMMAND = "turn_off_command"
+CONF_STATE_DETECTION_RULES = "state_detection_rules"
 
 # mDNS Service Types
 MDNS_CONNECT_TYPE = "_adb-tls-connect._tcp.local."
@@ -96,6 +97,9 @@ SERVICE_START_SCREENSAVER = "start_screensaver"
 SERVICE_PAIR_BLUETOOTH = "pair_bluetooth"
 SERVICE_CONNECT_BLUETOOTH = "connect_bluetooth"
 SERVICE_DISCONNECT_BLUETOOTH = "disconnect_bluetooth"
+SERVICE_LEARN_SENDEVENT = "learn_sendevent"
+SERVICE_DOWNLOAD = "download"
+SERVICE_UPLOAD = "upload"
 
 # Service Attributes
 ATTR_COMMAND = "command"
@@ -112,6 +116,9 @@ ATTR_TEXT = "text"
 ATTR_SUBMIT = "submit"
 ATTR_QUERY = "query"
 ATTR_TARGET = "target"
+ATTR_DEVICE_PATH = "device_path"
+ATTR_LOCAL_PATH = "local_path"
+ATTR_TIMEOUT = "timeout"
 
 # Re-export keycodes and apps from tv package for backwards compatibility
 from .tv.apps import APPS
@@ -150,14 +157,17 @@ __all__ = [
     "ATTR_COMMAND",
     "ATTR_DELAY_SECS",
     "ATTR_DEVICE",
+    "ATTR_DEVICE_PATH",
     "ATTR_ENTITY_ID",
     "ATTR_KEY",
     "ATTR_KEY_SEQUENCE",
+    "ATTR_LOCAL_PATH",
     "ATTR_NUM_REPEATS",
     "ATTR_QUERY",
     "ATTR_SUBMIT",
     "ATTR_TARGET",
     "ATTR_TEXT",
+    "ATTR_TIMEOUT",
     "ATTR_URL",
     "CONF_APPS",
     "CONF_ENABLE_CEC_NAMES",
@@ -180,6 +190,7 @@ __all__ = [
     "CONF_SCAN_INTERVAL",
     "CONF_SCREENCAP_INTERVAL",
     "CONF_SERIALNO",
+    "CONF_STATE_DETECTION_RULES",
     "CONF_SW_VERSION",
     "CONF_TURN_OFF_COMMAND",
     "CONF_TURN_ON_COMMAND",
@@ -227,7 +238,9 @@ __all__ = [
     "SERVICE_ADB_COMMAND",
     "SERVICE_CONNECT_BLUETOOTH",
     "SERVICE_DISCONNECT_BLUETOOTH",
+    "SERVICE_DOWNLOAD",
     "SERVICE_LAUNCH_APP",
+    "SERVICE_LEARN_SENDEVENT",
     "SERVICE_PAIR_BLUETOOTH",
     "SERVICE_SEARCH",
     "SERVICE_SEND_KEY",
@@ -236,6 +249,7 @@ __all__ = [
     "SERVICE_START_SCREENSAVER",
     "SERVICE_STOP_APP",
     "SERVICE_TRIM_CACHES",
+    "SERVICE_UPLOAD",
     "get_entry_option",
 ]
 

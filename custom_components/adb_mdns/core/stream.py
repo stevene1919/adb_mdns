@@ -12,6 +12,7 @@ class _AdbStream:
         self.local_id = local_id
         self.remote_id: int | None = None
         self.opened = asyncio.Event()
+        self.write_ready = asyncio.Event()
         self.done = asyncio.Event()
         self.queue: asyncio.Queue[bytes | None] = asyncio.Queue()
         self.error: Exception | None = None
@@ -21,6 +22,7 @@ class _AdbStream:
         if not self.done.is_set():
             self.error = error
             self.done.set()
+            self.write_ready.set()
             self.queue.put_nowait(None)
 
 

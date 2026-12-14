@@ -42,6 +42,15 @@
     },
     "disconnect_bluetooth": {
       "service": "mdi:bluetooth-off"
+    },
+    "learn_sendevent": {
+      "service": "mdi:remote"
+    },
+    "download": {
+      "service": "mdi:download"
+    },
+    "upload": {
+      "service": "mdi:upload"
     }
   }
 }

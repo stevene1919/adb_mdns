@@ -262,6 +262,58 @@ async def test_options_flow_all_steps() -> None:
     assert res["type"] == "create_entry"
     assert res["data"][CONF_KEY_REPEAT] == 2
 
+    # Clearing turn_on_command / turn_off_command removes them cleanly
+    entry.options = {CONF_TURN_ON_COMMAND: "old_on", CONF_TURN_OFF_COMMAND: "old_off"}
+    res_clear = await handler.async_step_controls(
+        {
+            CONF_ENABLE_WOL: True,
+            CONF_VOLUME_STEP_FALLBACK: True,
+            CONF_KEY_DELAY: 0.2,
+            CONF_KEY_REPEAT: 1,
+            CONF_TURN_ON_COMMAND: "",
+            CONF_TURN_OFF_COMMAND: "   ",
+        }
+    )
+    assert CONF_TURN_ON_COMMAND not in res_clear["data"]
+    assert CONF_TURN_OFF_COMMAND not in res_clear["data"]
+
+    # Apps step: add, edit, delete
+    entry.options = {}
+    assert (await handler.async_step_apps())["step_id"] == "apps"
+    assert (await handler.async_step_apps({"app_selection": "__new__"}))["step_id"] == "apps"
+    res_app = await handler.async_step_apps({"app_id": "com.example.tv", "app_name": "Example TV"})
+    assert res_app["type"] == "create_entry"
+    assert res_app["data"]["apps"] == {"com.example.tv": "Example TV"}
+
+    entry.options = {"apps": {"com.example.tv": "Example TV"}}
+    assert (await handler.async_step_apps({"app_selection": "com.example.tv"}))["step_id"] == "apps"
+    res_app_del = await handler.async_step_apps({"app_delete": True})
+    assert "apps" not in res_app_del["data"]
+
+    # Rules step: invalid error, add, edit, delete
+    entry.options = {}
+    assert (await handler.async_step_rules())["step_id"] == "rules"
+    assert (await handler.async_step_rules({"rule_selection": "__new__"}))["step_id"] == "rules"
+    res_bad = await handler.async_step_rules({"rule_id": "com.plexapp.android", "rule_values": ["not_a_state"]})
+    assert res_bad["type"] == "form"
+    assert res_bad["errors"] == {"base": "invalid_det_rules"}
+
+    res_rule = await handler.async_step_rules(
+        {
+            "rule_id": "com.plexapp.android",
+            "rule_values": '[{"paused": {"media_session_state": 3, "wake_lock_size": 1}}, "idle"]',
+        }
+    )
+    assert res_rule["type"] == "create_entry"
+    assert res_rule["data"]["state_detection_rules"]["com.plexapp.android"][0] == {
+        "paused": {"media_session_state": 3, "wake_lock_size": 1}
+    }
+
+    entry.options = {"state_detection_rules": res_rule["data"]["state_detection_rules"]}
+    assert (await handler.async_step_rules({"rule_selection": "com.plexapp.android"}))["step_id"] == "rules"
+    res_rule_del = await handler.async_step_rules({"rule_delete": True})
+    assert "state_detection_rules" not in res_rule_del["data"]
+
 
 @pytest.mark.anyio
 async def test_flow_helpers_discover_ports() -> None:

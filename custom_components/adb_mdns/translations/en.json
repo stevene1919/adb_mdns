@@ -56,7 +56,9 @@
         "menu_options": {
           "sources": "Sources & Input Settings",
           "polling": "Polling & Telemetry Intervals",
-          "controls": "Remote & Power Controls"
+          "controls": "Remote & Power Controls",
+          "apps": "Custom App Names",
+          "rules": "Custom State Detection Rules"
         }
       },
       "sources": {
@@ -89,7 +91,30 @@
           "turn_on_command": "Custom Turn On Shell Command (optional)",
           "turn_off_command": "Custom Turn Off Shell Command (optional)"
         }
+      },
+      "apps": {
+        "title": "Custom App Names ({app_id})",
+        "description": "Map Android package IDs to friendly display names.",
+        "data": {
+          "app_selection": "Select App to Edit or Add New",
+          "app_id": "Android Package ID (e.g. com.netflix.ninja)",
+          "app_name": "Friendly Display Name",
+          "app_delete": "Delete this custom app mapping"
+        }
+      },
+      "rules": {
+        "title": "State Detection Rules ({rule_id})",
+        "description": "Define custom per-app playback detection rules.",
+        "data": {
+          "rule_selection": "Select App Rule to Edit or Add New",
+          "rule_id": "Android Package ID",
+          "rule_values": "Detection Rules (list of states or condition maps)",
+          "rule_delete": "Delete this custom rule"
+        }
       }
+    },
+    "error": {
+      "invalid_det_rules": "Invalid state detection rules format."
     }
   },
   "entity": {
@@ -189,6 +214,12 @@
     },
     "auth_failed": {
       "message": "ADB authentication rejected by {host}. Please re-pair the device."
+    },
+    "path_not_allowed": {
+      "message": "Local path {path} is not permitted by Home Assistant's allowlist_external_dirs."
+    },
+    "failed_send": {
+      "message": "Failed to send command {cmd}."
     }
   }
 }

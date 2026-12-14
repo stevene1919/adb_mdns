@@ -399,8 +399,8 @@ def test_shell_commands_generation() -> None:
     assert input_text("Hello World!") == "input text 'Hello%sWorld!'"
     assert settings_put("global", "window_animation_scale", 0) == "settings put global window_animation_scale 0"
     assert volume_set(15) == "cmd media_session volume --stream 3 --set 15 2>/dev/null"
-    assert volume_adjust("mute") == "cmd media_session volume --stream 3 --adj mute 2>/dev/null"
-    assert "dumpsys power 2>&1 | grep -m1 -E 'mWakefulness=" in CMD_POLL_STATUS
+    assert volume_adjust("raise") == "cmd media_session volume --stream 3 --adj raise 2>/dev/null"
+    assert "dumpsys power 2>&1 | awk" in CMD_POLL_STATUS
     assert "dumpsys window windows | grep -m1 -E 'mCurrentFocus|mFocusedApp|imeLayeringTarget" in CMD_POLL_STATUS
     assert "dumpsys audio | awk" in CMD_POLL_STATUS
     assert "##AUDIO_STATE" in CMD_POLL_STATUS

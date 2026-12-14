@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -20,10 +21,12 @@ from ..const import (
     DEFAULT_ENABLE_WOL,
     DEFAULT_VOLUME_STEP_FALLBACK,
     DOMAIN,
+    KEY_VOLUME_MUTE,
     get_entry_option,
 )
 from ..core import AdbAuthError, AdbConnectionError, AdbError, AdbTimeoutError, async_send_magic_packet
 from ..tv import (
+    CMD_AUDIO_MUTED,
     CMD_START_SCREENSAVER,
     CMD_TRIM_CACHES,
     CMD_VOLUME_GET,
@@ -38,6 +41,7 @@ from ..tv import (
     input_text,
     is_launcher,
     monkey_launch,
+    parse_audio,
     parse_volume_get,
     resolve_app,
     resolve_key,
@@ -45,9 +49,9 @@ from ..tv import (
     search,
     settings_put,
     start_component,
+    strip_adb_shell_prefix,
     valid_input_id,
     view_uri,
-    volume_adjust,
     volume_set,
 )
 
@@ -151,9 +155,18 @@ class CoordinatorActionsMixin:
         await self.async_request_refresh()
 
     async def async_mute_volume(self: Any, mute: bool) -> None:
-        """Idempotently set volume mute state."""
-        cmd = volume_adjust("mute" if mute else "unmute")
-        await self._async_shell(cmd, timeout=4.0)
+        """Idempotently set volume mute state by checking live audio state first."""
+        out = await self._async_shell(CMD_AUDIO_MUTED, timeout=3.0)
+        live_muted = parse_audio(out).muted
+        if live_muted is None:
+            live_muted = self.audio_state.muted
+        if live_muted is not None and live_muted == mute:
+            return
+
+        await self.async_send_key(KEY_VOLUME_MUTE)
+        self.audio_state.muted = mute
+        if self.data is not None:
+            self.data["is_volume_muted"] = mute
         await self.async_request_refresh()
 
     async def async_launch_app(self: Any, package_or_name: str, url: str | None = None) -> None:
@@ -273,15 +286,32 @@ class CoordinatorActionsMixin:
         await self.async_request_refresh()
 
     async def async_run_command(self: Any, command: str) -> str:
-        """Run an arbitrary ADB command or named key."""
-        key_cmd = command.strip()
-        code = resolve_key(key_cmd)
-        if code is not None:
+        """Run an arbitrary ADB command, named key, or GET_PROPERTIES diagnostic."""
+        cleaned = strip_adb_shell_prefix(command)
+        if cleaned == "GET_PROPERTIES":
+            cur = self.data or {}
+            payload = {
+                "current_app": cur.get("current_app"),
+                "state": str(cur.get("state")) if cur.get("state") is not None else None,
+                "media_session_state": cur.get("media_session_state"),
+                "audio_state": cur.get("audio_state"),
+                "hdmi_input": cur.get("hdmi_input"),
+                "volume_level": cur.get("volume_level"),
+                "is_volume_muted": cur.get("is_volume_muted"),
+                "wake_lock_size": cur.get("wake_lock_size"),
+                "wake_locks": cur.get("wake_locks", []),
+                "device_properties": dict(self.device_properties),
+            }
+            res = json.dumps(payload, indent=2, default=str)
+        elif (code := resolve_key(cleaned)) is not None:
             await self.async_send_key(code)
-            res = f"Sent keyevent {code} ({key_cmd})"
+            res = f"Sent keyevent {code} ({cleaned})"
         else:
-            res = await self._async_shell(command, timeout=12.0)
+            res = await self._async_shell(cleaned, timeout=12.0)
+
         self.last_adb_response = res.strip() if res else None
+        if self.data is not None:
+            self.async_set_updated_data({**self.data, "adb_response": self.last_adb_response})
         return res
 
     async def async_reboot(self: Any) -> None:

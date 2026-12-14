@@ -61,9 +61,11 @@ from .power import (
     RE_WAKEFULNESS,
     parse_awake,
     parse_foreground,
+    parse_getevent_output,
     parse_keyboard_proto,
     parse_keyboard_text,
     parse_power_reasons,
+    parse_wake_lock_size,
     parse_wakefulness,
 )
 from .system import (
@@ -136,6 +138,7 @@ __all__ = [
     "parse_device_properties",
     "parse_float_setting",
     "parse_foreground",
+    "parse_getevent_output",
     "parse_keyboard_proto",
     "parse_keyboard_text",
     "parse_kv",
@@ -149,6 +152,7 @@ __all__ = [
     "parse_tv_inputs",
     "parse_uptime_ms",
     "parse_volume_get",
+    "parse_wake_lock_size",
     "parse_wakefulness",
     "pick_media_session",
     "split_sections",

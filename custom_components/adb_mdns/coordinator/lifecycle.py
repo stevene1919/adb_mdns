@@ -187,6 +187,7 @@ class CoordinatorLifecycleMixin:
                 "screencap_bytes": self._last_screencap_bytes,
                 "screencap_hash": self._last_screencap_hash,
                 "media_actions": 0,
+                "wake_lock_size": None,
                 "cpu_load": self.cpu_load,
                 "bluetooth_devices": [],
                 "last_wake_reason": self.power_reasons.get("last_wake_reason"),

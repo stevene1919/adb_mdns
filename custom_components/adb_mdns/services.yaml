@@ -254,3 +254,74 @@ disconnect_bluetooth:
       example: "Steven's Pixel Buds Pro 2"
       selector:
         text:
+
+learn_sendevent:
+  name: Learn Sendevent
+  description: Listen for a remote button press and convert it into sendevent ADB commands.
+  target:
+    entity:
+      integration: adb_mdns
+      domain:
+        - media_player
+        - remote
+  fields:
+    timeout:
+      name: Capture Timeout (seconds)
+      description: How long to listen for remote input events.
+      required: false
+      default: 8
+      selector:
+        number:
+          min: 1
+          max: 30
+          mode: box
+
+download:
+  name: Download File
+  description: Download a file from the Android TV device to a Home Assistant allowlisted local path.
+  target:
+    entity:
+      integration: adb_mdns
+      domain:
+        - media_player
+        - remote
+  fields:
+    device_path:
+      name: Device Path
+      description: Source file path on the Android TV device.
+      required: true
+      example: "/sdcard/Download/log.txt"
+      selector:
+        text:
+    local_path:
+      name: Local Path
+      description: Destination path in Home Assistant (must be in allowlist_external_dirs).
+      required: true
+      example: "/config/www/log.txt"
+      selector:
+        text:
+
+upload:
+  name: Upload File
+  description: Upload a file from a Home Assistant allowlisted local path to the Android TV device.
+  target:
+    entity:
+      integration: adb_mdns
+      domain:
+        - media_player
+        - remote
+  fields:
+    local_path:
+      name: Local Path
+      description: Source path in Home Assistant (must be in allowlist_external_dirs).
+      required: true
+      example: "/config/www/config.json"
+      selector:
+        text:
+    device_path:
+      name: Device Path
+      description: Destination file path on the Android TV device.
+      required: true
+      example: "/sdcard/Download/config.json"
+      selector:
+        text:
