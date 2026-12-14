@@ -126,17 +126,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: AndroidTvAdbConfigEntry)
     client = AndroidTvAdbClient(host=host, port=port, key=key)
     coordinator = AndroidTvAdbCoordinator(hass=hass, entry=entry, client=client)
 
-    await coordinator.async_setup()
-    await coordinator.async_config_entry_first_refresh()
+    try:
+        await coordinator.async_setup()
+        await coordinator.async_config_entry_first_refresh()
 
-    entry.runtime_data = coordinator
+        entry.runtime_data = coordinator
 
-    # Migrate legacy unique_ids and device registry identifiers
-    await async_migrate_entity_unique_ids(hass, entry)
-    async_migrate_device_identifiers(hass, entry)
+        # Migrate legacy unique_ids and device registry identifiers
+        await async_migrate_entity_unique_ids(hass, entry)
+        async_migrate_device_identifiers(hass, entry)
 
-    # Forward setup to all entity platforms
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        # Forward setup to all entity platforms
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except BaseException:
+        await coordinator.async_unload()
+        raise
 
     # Perform live device registry enrichment after entity platforms are registered
     coordinator.async_update_device_registry()

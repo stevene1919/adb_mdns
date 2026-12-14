@@ -265,6 +265,48 @@ async def test_bluetooth_discovery_and_actions_mixins() -> None:
     aiozc.async_get_service_info = AsyncMock(side_effect=RuntimeError("err"))
     await coord._handle_zeroconf_update(aiozc, "_adb-tls-connect._tcp.local.", "bad")
 
+    # _match_service_address prefers active host and non-link-local IPv4 over fe80::
+    entry.data = {CONF_HOST: "192.168.50.10", CONF_PORT: 33617, CONF_SERIALNO: "SER123"}
+    coord.host = "192.168.50.10"
+    coord.client.host = "192.168.50.10"
+    coord.device_properties = {"serialno": "SER123"}
+    assert coord._match_service_address(["fe80::1", "192.168.50.10"], "SER123") == "192.168.50.10"
+    assert coord._match_service_address(["fe80::1", "192.168.50.99"], "SER123") == "192.168.50.99"
+    assert coord._match_service_address(["fe80::1"], "SER123") is None
+
+    # ServiceStateChange.Removed events are ignored without querying service info
+    from zeroconf import ServiceStateChange
+
+    aiozc_removed = MagicMock()
+    aiozc_removed.zeroconf = MagicMock()
+    aiozc_removed.async_get_service_info = AsyncMock()
+    captured_handlers: list[object] = []
+
+    class _CaptureBrowser:
+        def __init__(self, _zc, _types, handlers):
+            captured_handlers.extend(handlers)
+            for h in handlers:
+                h(
+                    zeroconf=aiozc_removed.zeroconf,
+                    service_type="_adb-tls-connect._tcp.local.",
+                    name="adb-SER123._adb-tls-connect._tcp.local.",
+                    state_change=ServiceStateChange.Removed,
+                )
+
+        async def async_cancel(self):
+            pass
+
+    with (
+        patch(
+            "custom_components.adb_mdns.coordinator.discovery.zeroconf.async_get_async_zeroconf",
+            return_value=aiozc_removed,
+            create=True,
+        ),
+        patch("custom_components.adb_mdns.coordinator.discovery.AsyncServiceBrowser", _CaptureBrowser),
+    ):
+        assert await coord.async_discover_port(timeout=0.05) == 0
+    aiozc_removed.async_get_service_info.assert_not_called()
+
     # Actions edge cases
     coord.data = {"is_on": False, "state": MediaPlayerState.OFF}
     with (

@@ -16,8 +16,16 @@ except ImportError:
 try:
     import zeroconf as _zeroconf  # noqa: F401
 except ImportError:
+    from enum import Enum
+
+    class _ServiceStateChange(Enum):
+        Added = 1
+        Removed = 2
+        Updated = 3
+
     _zc_mod = types.ModuleType("zeroconf")
     _zc_mod.ServiceBrowser = MagicMock()  # type: ignore[attr-defined]
+    _zc_mod.ServiceStateChange = _ServiceStateChange  # type: ignore[attr-defined]
     _zc_async = types.ModuleType("zeroconf.asyncio")
     _zc_async.AsyncServiceBrowser = MagicMock()  # type: ignore[attr-defined]
     _zc_mod.asyncio = _zc_async  # type: ignore[attr-defined]

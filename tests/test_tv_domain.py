@@ -1,6 +1,8 @@
 """Unit tests for the Layer 1 TV domain parsers and commands."""
 
 import shlex
+import shutil
+import subprocess
 
 import pytest
 
@@ -422,3 +424,63 @@ def test_pick_media_session_prefers_playing_over_idle_active_same_app() -> None:
     assert chosen is not None
     assert chosen.state == 3
     assert chosen.title == "Cinema Test"
+
+
+def test_health_command_single_pass_bounded_bluetooth() -> None:
+    """Verify build_health_command runs dumpsys bluetooth_manager once with bounded awk."""
+    cmd = build_health_command(include_inputs=True)
+    assert cmd.count("dumpsys bluetooth_manager") == 1
+    assert "dumpsys bluetooth_manager 2>/dev/null | awk" in cmd
+
+    sh_bin = shutil.which("sh")
+    awk_bin = shutil.which("awk")
+    if not sh_bin or not awk_bin:
+        pytest.skip("sh/awk not available in test environment")
+
+    bt_section = cmd.split("echo '##BT'; ", 1)[1].split("; echo '##BTIN'", 1)[0]
+    awk_cmd = f"{awk_bin} " + bt_section.split(" | awk ", 1)[1]
+    unbonded_lines = "".join(
+        f"    XX:XX:XX:XX:{i:02X}:00 last_active_time=0 {{profile connection policy(A2DP=-1|HID_HOST=-1)}}\n"
+        for i in range(300)
+    )
+    sample_dump = (
+        "  enabled: true\n"
+        "  Bonded devices:\n"
+        "    11:22:33:44:55:66 [  LE  ] SHIELD Remote\n"
+        "    AA:BB:CC:DD:EE:FF [ DUAL ] Steven's Pixel Buds Pro 2\n"
+        "\n"
+        + unbonded_lines
+        + "    XX:XX:XX:XX:55:66 last_active_time=4 {profile connection policy(A2DP=-1|HID_HOST=100), custom metadata(big=blob)}\n"
+        + "    XX:XX:XX:XX:EE:FF last_active_time=0 {profile connection policy(A2DP=100|HEADSET=100|HID_HOST=100), custom metadata(big=blob)}\n"
+        + "  === A2dpStateMachine for XX:XX:XX:XX:EE:FF ===\n"
+        + "    mConnectionState: CONNECTED\n"
+        + "  mActiveDevice: XX:XX:XX:XX:EE:FF\n"
+        + "    XX:XX:XX:XX:55:66 : 2\n"
+    )
+    proc = subprocess.run(
+        [sh_bin, "-c", awk_cmd],
+        input=sample_dump,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert len(proc.stdout) < 1024
+    assert "big=blob" not in proc.stdout
+
+    parsed = parse_bluetooth(proc.stdout, "")
+    assert parsed is not None
+    assert parsed["enabled"] is True
+    assert len(parsed["devices"]) == 2
+    by_addr = {d["address"]: d for d in parsed["devices"]}
+    assert by_addr["11:22:33:44:55:66"] == {
+        "name": "SHIELD Remote",
+        "address": "11:22:33:44:55:66",
+        "connected": True,
+        "type": "input",
+    }
+    assert by_addr["AA:BB:CC:DD:EE:FF"] == {
+        "name": "Steven's Pixel Buds Pro 2",
+        "address": "AA:BB:CC:DD:EE:FF",
+        "connected": True,
+        "type": "audio",
+    }

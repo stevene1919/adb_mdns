@@ -12,6 +12,7 @@ from typing import Any
 
 from homeassistant.components import zeroconf
 from homeassistant.components.media_player import MediaPlayerState
+from zeroconf import ServiceStateChange
 from zeroconf.asyncio import AsyncServiceBrowser
 
 from ..const import (
@@ -45,6 +46,7 @@ class CoordinatorLifecycleMixin:
     _browser: AsyncServiceBrowser | None
     _last_cpu_times: tuple[int, int] | None
     _last_screencap_hash: str | None
+    _health_failed_logged: bool
 
     async def _async_initial_background_load(self: Any) -> None:
         """Asynchronously load device properties, installed apps, and initial health telemetry in background."""
@@ -96,6 +98,9 @@ class CoordinatorLifecycleMixin:
                 self.hass.async_create_task(self._handle_zeroconf_update(aiozc, s, n))
 
             def service_updated(*args: Any, **kwargs: Any) -> None:
+                state_change = kwargs.get("state_change") or (args[3] if len(args) > 3 else None)
+                if state_change == ServiceStateChange.Removed:
+                    return
                 st = kwargs.get("service_type") or (args[1] if len(args) > 1 else "")
                 nm = kwargs.get("name") or (args[2] if len(args) > 2 else "")
                 if st and nm:
@@ -317,6 +322,20 @@ class CoordinatorLifecycleMixin:
             if inp_str := sections.get("INPUTS"):
                 self.inputs = parse_tv_inputs(inp_str, with_cec=enable_cec)
         except Exception as err:
-            _LOGGER.debug("Health poll failed on %s: %s", self.host, err)
+            if not self._health_failed_logged:
+                self._health_failed_logged = True
+                _LOGGER.warning(
+                    "Health poll failed on %s: %s. Temperature, CPU load, memory, storage, "
+                    "power reasons, Bluetooth, recents and settings will not update until it "
+                    "succeeds",
+                    self.host,
+                    err,
+                )
+            else:
+                _LOGGER.debug("Health poll still failing on %s: %s", self.host, err)
+        else:
+            if self._health_failed_logged:
+                self._health_failed_logged = False
+                _LOGGER.info("Health poll recovered on %s", self.host)
         finally:
             self._last_health_time = time.time()

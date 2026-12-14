@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import ipaddress
 import logging
 from typing import Any
 
 from homeassistant.components import zeroconf
+from zeroconf import ServiceStateChange
 from zeroconf.asyncio import AsyncServiceBrowser
 
 from ..const import CONF_HOST, CONF_PORT, CONF_SERIALNO
@@ -39,6 +41,9 @@ class CoordinatorDiscoveryMixin:
                 self.hass.async_create_task(self._check_service(aiozc, s, n, found_port, discovered_event))
 
             def on_service_change(*args: Any, **kwargs: Any) -> None:
+                state_change = kwargs.get("state_change") or (args[3] if len(args) > 3 else None)
+                if state_change == ServiceStateChange.Removed:
+                    return
                 st = kwargs.get("service_type") or (args[1] if len(args) > 1 else "")
                 nm = kwargs.get("name") or (args[2] if len(args) > 2 else "")
                 if st and nm:
@@ -64,6 +69,29 @@ class CoordinatorDiscoveryMixin:
 
         return 0
 
+    def _match_service_address(self: Any, addresses: list[str], svc_serial: str | None) -> str | None:
+        """Return matching host IP from mDNS addresses, preferring existing host or non-link-local IPv4."""
+        if self.host in addresses:
+            return str(self.host)
+
+        my_serial = self.device_properties.get("serialno") or self.entry.data.get(CONF_SERIALNO)
+        if not (my_serial and svc_serial and my_serial == svc_serial):
+            return None
+
+        ipv6_fallback: str | None = None
+        for ip in addresses:
+            try:
+                addr = ipaddress.ip_address(ip)
+            except ValueError:
+                continue
+            if addr.is_link_local or addr.is_loopback:
+                continue
+            if addr.version == 4:
+                return ip
+            if ipv6_fallback is None:
+                ipv6_fallback = ip
+        return ipv6_fallback
+
     async def _check_service(
         self: Any,
         aiozc: Any,
@@ -76,20 +104,9 @@ class CoordinatorDiscoveryMixin:
         try:
             info = await aiozc.async_get_service_info(service_type, name, timeout=2000)
             if info and info.parsed_addresses():
-                my_serial = self.device_properties.get("serialno") or self.entry.data.get(CONF_SERIALNO)
                 svc_serial = parse_serial_from_mdns_name(name)
-                is_match = False
-                matched_ip = self.host
-                for ip in info.parsed_addresses():
-                    if ip == self.host:
-                        is_match = True
-                        matched_ip = ip
-                        break
-                    if my_serial and svc_serial and my_serial == svc_serial:
-                        is_match = True
-                        matched_ip = ip
-                        break
-                if is_match and info.port:
+                matched_ip = self._match_service_address(info.parsed_addresses(), svc_serial)
+                if matched_ip is not None and info.port:
                     if matched_ip != self.host:
                         _LOGGER.info(
                             "mDNS discovered %s changed IP address from %s to %s",
@@ -113,21 +130,10 @@ class CoordinatorDiscoveryMixin:
         try:
             info = await aiozc.async_get_service_info(service_type, name, timeout=2000)
             if info and info.parsed_addresses():
-                my_serial = self.device_properties.get("serialno") or self.entry.data.get(CONF_SERIALNO)
                 svc_serial = parse_serial_from_mdns_name(name)
-                is_match = False
-                matched_ip = self.host
-                for ip in info.parsed_addresses():
-                    if ip == self.host:
-                        is_match = True
-                        matched_ip = ip
-                        break
-                    if my_serial and svc_serial and my_serial == svc_serial:
-                        is_match = True
-                        matched_ip = ip
-                        break
+                matched_ip = self._match_service_address(info.parsed_addresses(), svc_serial)
 
-                if is_match and info.port:
+                if matched_ip is not None and info.port:
                     ip_changed = matched_ip != self.host
                     port_changed = self.client.port != info.port
                     if ip_changed or port_changed:

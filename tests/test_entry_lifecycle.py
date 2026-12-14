@@ -387,3 +387,28 @@ async def test_migration_invalid_entry_id() -> None:
     # Neither function should raise or call registry functions
     await async_migrate_entity_unique_ids(hass, entry)
     async_migrate_device_identifiers(hass, entry)
+
+
+@pytest.mark.anyio
+async def test_entry_setup_unloads_coordinator_on_failure() -> None:
+    """Test async_setup_entry cleans up coordinator resources when first refresh fails."""
+    from homeassistant.exceptions import ConfigEntryNotReady
+
+    hass = _build_hass()
+    entry = _build_mock_entry()
+
+    with (
+        patch("custom_components.adb_mdns.load_private_key", return_value=MagicMock()),
+        patch.object(AndroidTvAdbCoordinator, "async_setup", new_callable=AsyncMock) as mock_setup,
+        patch.object(
+            AndroidTvAdbCoordinator,
+            "async_config_entry_first_refresh",
+            new_callable=AsyncMock,
+            side_effect=ConfigEntryNotReady("offline"),
+        ),
+        patch.object(AndroidTvAdbCoordinator, "async_unload", new_callable=AsyncMock) as mock_unload,
+    ):
+        with pytest.raises(ConfigEntryNotReady):
+            await async_setup_entry(hass, entry)
+        mock_setup.assert_awaited_once()
+        mock_unload.assert_awaited_once()

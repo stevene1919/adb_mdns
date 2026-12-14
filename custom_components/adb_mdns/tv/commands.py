@@ -116,11 +116,18 @@ def build_health_command(include_inputs: bool) -> str:
         ),
         _section(
             "BT",
-            "dumpsys bluetooth_manager 2>/dev/null | grep -m1 -E '^ *enabled:'; "
-            "dumpsys bluetooth_manager 2>/dev/null | sed -n '/Bonded devices:/,/^ *$/p'; "
-            "dumpsys bluetooth_manager 2>/dev/null | grep -E "
-            "'last_active_time=.*profile connection policy|mActiveDevice:|=== A2dpStateMachine for|"
-            "mConnectionState:|StateMachine: name=A2dpStateMachine|^    [0-9A-FX:]{17} : [0-9]+'",
+            "dumpsys bluetooth_manager 2>/dev/null | awk '"
+            "!e && /^ *enabled:/{print; e=1; next} "
+            "!bd && /Bonded devices:/{b=1; bd=1; print; next} "
+            "b{print; if(/^ *$/){b=0} "
+            "else if(match($1,/^[0-9A-Fa-f:]{17}$/)){k=toupper($1); seen[k]=1; seen[substr(k,13)]=1}; next} "
+            "/last_active_time=.*profile connection policy/ && "
+            "/(A2DP|HEADSET|LE_AUDIO|HEARING_AID|HID_HOST)=100/{"
+            "k=toupper($1); if((!bd || (k in seen) || (substr(k,13) in seen)) && pc++<100){"
+            'sub(/\\),.*/, ")"); print}; next} '
+            "/mActiveDevice:|=== A2dpStateMachine for|mConnectionState:|"
+            "StateMachine: name=A2dpStateMachine|^    [0-9A-FX:]{17} : [0-9]+/{"
+            "if(sc++<200) print}'",
         ),
         _section(
             "BTIN",

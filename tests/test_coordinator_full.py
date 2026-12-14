@@ -199,3 +199,32 @@ async def test_coordinator_discovery_and_log_when_unavailable(caplog: pytest.Log
         await coord._async_update_data()
         infos = [r for r in caplog.records if r.levelno == logging.INFO and "back online" in r.message]
         assert len(infos) == 1
+
+
+@pytest.mark.anyio
+async def test_health_poll_failure_and_recovery_logging(caplog: pytest.LogCaptureFixture) -> None:
+    """Test _async_update_health logs first failure at WARNING, repeats at DEBUG, and recovery at INFO."""
+    coord, _entry, client = _make_coord()
+    client.shell = AsyncMock(side_effect=TimeoutError("timed out"))
+
+    with caplog.at_level(logging.DEBUG, logger="custom_components.adb_mdns"):
+        await coord._async_update_health()
+        await coord._async_update_health()
+
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "Health poll failed" in r.message]
+        debugs = [r for r in caplog.records if r.levelno == logging.DEBUG and "Health poll still failing" in r.message]
+        assert len(warnings) == 1
+        assert len(debugs) == 1
+
+        client.shell = AsyncMock(return_value="##MEM\nMemTotal: 2048000 kB\nMemAvailable: 1024000 kB\n")
+        await coord._async_update_health()
+        recoveries = [r for r in caplog.records if r.levelno == logging.INFO and "Health poll recovered" in r.message]
+        assert len(recoveries) == 1
+
+        # A later failure logs WARNING again
+        client.shell = AsyncMock(side_effect=TimeoutError("timed out again"))
+        await coord._async_update_health()
+        warnings_after = [
+            r for r in caplog.records if r.levelno == logging.WARNING and "Health poll failed" in r.message
+        ]
+        assert len(warnings_after) == 2
