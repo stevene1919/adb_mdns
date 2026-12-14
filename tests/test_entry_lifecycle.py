@@ -5,9 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_HOST, CONF_PORT, EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 
 from custom_components.adb_mdns import (
     CONFIG_SCHEMA,
@@ -22,7 +20,6 @@ from custom_components.adb_mdns import (
     update_listener,
 )
 from custom_components.adb_mdns.const import (
-    CONF_PRIVATE_KEY,
     CONF_SCAN_INTERVAL,
     CONF_SCREENCAP_INTERVAL,
     SERVICE_ADB_COMMAND,
@@ -42,6 +39,7 @@ from custom_components.adb_mdns.const import (
     SERVICE_UPLOAD,
 )
 from custom_components.adb_mdns.coordinator import AndroidTvAdbCoordinator
+from tests.conftest import FakeServices, build_mock_entry, build_mock_hass
 
 ALL_SERVICES = {
     SERVICE_ADB_COMMAND,
@@ -62,57 +60,18 @@ ALL_SERVICES = {
 }
 
 
-class FakeServices:
-    """Minimal stand-in for hass.services that records register/unregister calls."""
-
-    def __init__(self) -> None:
-        self.registered: dict[tuple[str, str], tuple[object, dict[str, object]]] = {}
-
-    def has_service(self, domain: str, service: str) -> bool:
-        return (domain, service) in self.registered
-
-    def async_register(self, domain: str, service: str, handler: object, **kwargs: object) -> None:
-        self.registered[(domain, service)] = (handler, kwargs)
-
-    def async_remove(self, domain: str, service: str) -> None:
-        self.registered.pop((domain, service), None)
-
-
 def _build_mock_entry(
     entry_id: str = "entry_test_123",
     host: str = "192.168.50.10",
     port: int = 33617,
     serial: str = "SERIAL_TEST_123",
 ) -> MagicMock:
-    """Construct a mock ConfigEntry for Android TV ADB."""
-    entry = MagicMock(spec=ConfigEntry)
-    entry.entry_id = entry_id
-    entry.title = f"Living Room TV ({host})"
-    entry.data = {
-        CONF_HOST: host,
-        CONF_PORT: port,
-        CONF_PRIVATE_KEY: "MOCK_PEM_DATA",
-        "serialno": serial,
-    }
-    entry.options = {}
-    entry.runtime_data = None
-    entry.add_update_listener = MagicMock()
-    entry.async_on_unload = MagicMock()
-    return entry
+    return build_mock_entry(entry_id=entry_id, host=host, port=port, serial=serial)
 
 
 def _build_hass() -> MagicMock:
-    """Construct a mock HomeAssistant instance with FakeServices and config_entries."""
-    hass = MagicMock(spec=HomeAssistant)
-    hass.data = {}
-    hass.services = FakeServices()
-    hass.bus = MagicMock()
-    hass.bus.async_listen_once = MagicMock(return_value=MagicMock())
-    hass.config_entries = MagicMock()
-    hass.config_entries.async_forward_entry_setups = AsyncMock(return_value=True)
-    hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
-    hass.config_entries.async_reload = AsyncMock()
-    hass.async_add_executor_job = AsyncMock(side_effect=lambda fn, *args: fn(*args))
+    hass = build_mock_hass()
+    assert isinstance(hass.services, FakeServices)
     return hass
 
 
@@ -318,8 +277,7 @@ async def test_device_identifier_migration_with_entry_serial() -> None:
 async def test_device_identifier_migration_with_dev_serial() -> None:
     """Test async_migrate_device_identifiers merges serial from device when entry has no serial."""
     hass = MagicMock()
-    entry = _build_mock_entry(entry_id="test_entry_id")
-    entry.data.pop("serialno", None)
+    entry = _build_mock_entry(entry_id="test_entry_id", serial="")
 
     mock_dev = MagicMock()
     mock_dev.id = "dev_id_2"
@@ -345,8 +303,7 @@ async def test_device_identifier_migration_with_dev_serial() -> None:
 async def test_device_identifier_migration_without_serial() -> None:
     """Test async_migrate_device_identifiers without serial links only entry_id."""
     hass = MagicMock()
-    entry = _build_mock_entry(entry_id="test_entry_id")
-    entry.data.pop("serialno", None)
+    entry = _build_mock_entry(entry_id="test_entry_id", serial="")
 
     mock_dev = MagicMock()
     mock_dev.id = "dev_id_3"
@@ -418,3 +375,21 @@ async def test_entry_setup_unloads_coordinator_on_failure() -> None:
             await async_setup_entry(hass, entry)
         mock_setup.assert_awaited_once()
         mock_unload.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_entity_unique_id_migration() -> None:
+    """Test async_migrate_entity_unique_ids migrates legacy IP-based unique_ids."""
+    hass = MagicMock()
+    entry = _build_mock_entry(entry_id="entry_stable_abc", host="192.168.50.10")
+
+    mock_reg_entry = MagicMock()
+    mock_reg_entry.entity_id = "media_player.android_tv"
+    mock_reg_entry.unique_id = "192.168.50.10_media_player"
+
+    with patch("homeassistant.helpers.entity_registry.async_migrate_entries", new_callable=AsyncMock) as mock_migrate:
+        await async_migrate_entity_unique_ids(hass, entry)
+        mock_migrate.assert_called_once()
+        callback = mock_migrate.call_args[0][2]
+        assert callback(mock_reg_entry) == {"new_unique_id": "entry_stable_abc_media_player"}
+        assert callback(MagicMock(unique_id="entry_stable_abc_media_player")) is None

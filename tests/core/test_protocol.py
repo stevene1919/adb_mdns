@@ -32,7 +32,6 @@ def test_packet_encoding_and_decoding() -> None:
 def test_corrupt_packet_header() -> None:
     """Test that a corrupt magic raises ValueError."""
     pkt = bytearray(encode_packet(CNXN, A_VERSION, MAX_PAYLOAD, b""))
-    # Corrupt magic in last 4 bytes of header
     pkt[20] ^= 0xFF
 
     with pytest.raises(ValueError, match="Corrupt packet header magic"):

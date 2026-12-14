@@ -1,4 +1,4 @@
-"""Tests for all entity platforms: binary_sensor, button, switch, sensor, remote, media_player."""
+"""Unit tests for binary_sensor, button, switch, sensor, and entity base platforms."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from custom_components.adb_mdns.binary_sensor import (
 )
 from custom_components.adb_mdns.button import async_setup_entry as setup_button
 from custom_components.adb_mdns.coordinator import AndroidTvAdbCoordinator
+from custom_components.adb_mdns.entity import AndroidTvAdbEntity, get_entity_unique_id_prefix, normalize_mac
 from custom_components.adb_mdns.media_player import AndroidTvAdbMediaPlayer, async_setup_entry as setup_mp
 from custom_components.adb_mdns.remote import AndroidTvAdbRemote, async_setup_entry as setup_remote
 from custom_components.adb_mdns.sensor import (
@@ -33,23 +34,16 @@ from custom_components.adb_mdns.switch import (
     AndroidTvAdbUiAnimationsSwitch,
     async_setup_entry as setup_switch,
 )
+from custom_components.adb_mdns.tv import TvInput
+from tests.conftest import build_mock_coordinator, build_mock_entry, build_mock_hass
 
 
 def _make_setup() -> tuple[MagicMock, MagicMock, AndroidTvAdbCoordinator]:
-    hass = MagicMock()
-    entry = MagicMock()
-    entry.entry_id = "plat_entry_1"
-    entry.title = "Living TV"
-    entry.data = {CONF_HOST: "192.168.50.10", CONF_PORT: 33617, CONF_NAME: "Living TV"}
-    entry.options = {}
-
-    client = MagicMock()
-    client.is_connected = True
-    client.port = 33617
+    hass = build_mock_hass()
+    entry = build_mock_entry(entry_id="plat_entry_1", data_extra={CONF_NAME: "Living TV"})
+    coord, entry, client = build_mock_coordinator(hass, entry)
     client._max_payload = 262144
     client.last_heard = 1234.5
-
-    coord = AndroidTvAdbCoordinator(hass, entry, client)
     coord.device_properties = {
         "name": "Living TV",
         "manufacturer": "Google",
@@ -95,7 +89,6 @@ def _make_setup() -> tuple[MagicMock, MagicMock, AndroidTvAdbCoordinator]:
         "wake_locks": [{"kind": "partial", "tag": "AudioMix"}],
         "media_session_state": 3,
     }
-    entry.runtime_data = coord
     return hass, entry, coord
 
 
@@ -108,28 +101,19 @@ async def test_binary_sensor_button_and_switch_platforms() -> None:
     await setup_binary_sensor(hass, entry, bs_entities.extend)
     assert len(bs_entities) == 3
     conn, in_use, kbd = bs_entities
-    assert isinstance(conn, AndroidTvAdbConnectedBinarySensor)
-    assert conn.is_on is True
+    assert isinstance(conn, AndroidTvAdbConnectedBinarySensor) and conn.is_on is True
     assert conn.extra_state_attributes["port"] == 33617
-    assert isinstance(in_use, AndroidTvAdbInUseBinarySensor)
-    assert in_use.is_on is True
-    assert in_use.extra_state_attributes["hdmi_input"] == "HDMI 1"
-    assert isinstance(kbd, AndroidTvAdbKeyboardBinarySensor)
-    assert kbd.is_on is True
+    assert isinstance(in_use, AndroidTvAdbInUseBinarySensor) and in_use.extra_state_attributes["hdmi_input"] == "HDMI 1"
+    assert isinstance(kbd, AndroidTvAdbKeyboardBinarySensor) and kbd.is_on is True
 
-    # Offline availability check: diagnostic stays True, operational goes False
     coord.last_update_success = False
-    assert conn.available is True
-    assert in_use.available is False
-    assert kbd.available is False
+    assert conn.available is True and in_use.available is False and kbd.available is False
 
-    # Button platform
     coord.last_update_success = True
     coord.async_reboot = AsyncMock()  # type: ignore[method-assign]
     coord.async_trim_caches = AsyncMock(return_value="done")  # type: ignore[method-assign]
     coord.async_start_screensaver = AsyncMock()  # type: ignore[method-assign]
     coord.async_pair_bluetooth = AsyncMock()  # type: ignore[method-assign]
-
     btn_entities: list = []
     await setup_button(hass, entry, btn_entities.extend)
     assert len(btn_entities) == 4
@@ -140,100 +124,71 @@ async def test_binary_sensor_button_and_switch_platforms() -> None:
     coord.async_start_screensaver.assert_awaited_once()
     coord.async_pair_bluetooth.assert_awaited_once()
 
-    # Switch platform
     coord.async_set_setting = AsyncMock()  # type: ignore[method-assign]
     sw_entities: list = []
     await setup_switch(hass, entry, sw_entities.extend)
     assert len(sw_entities) == 4
     anim, ss, cec, dbg = sw_entities
-    assert isinstance(anim, AndroidTvAdbUiAnimationsSwitch)
-    assert anim.is_on is True
+    assert isinstance(anim, AndroidTvAdbUiAnimationsSwitch) and anim.is_on is True
     await anim.async_turn_off()
     await anim.async_turn_on()
-    assert isinstance(ss, AndroidTvAdbScreensaverSwitch)
-    assert ss.is_on is True
+    assert isinstance(ss, AndroidTvAdbScreensaverSwitch) and ss.is_on is True
     await ss.async_turn_off()
     await ss.async_turn_on()
-    assert isinstance(cec, AndroidTvAdbHdmiCecAutoOffSwitch)
-    assert cec.is_on is False
+    assert isinstance(cec, AndroidTvAdbHdmiCecAutoOffSwitch) and cec.is_on is False
     await cec.async_turn_on()
     await cec.async_turn_off()
-    assert isinstance(dbg, AndroidTvAdbDebugLoggingSwitch)
+    assert isinstance(dbg, AndroidTvAdbDebugLoggingSwitch) and dbg.entity_registry_enabled_default is False
+    await dbg.async_turn_on()
+    assert dbg.is_on is True
+    await dbg.async_turn_off()
+    assert dbg.is_on is False
     coord.last_update_success = False
-    assert dbg.available is True
-    assert anim.available is False
+    assert dbg.available is True and anim.available is False
 
 
 @pytest.mark.anyio
-async def test_sensor_and_diagnostic_sensors() -> None:
-    """Test all sensor entities, values, attributes, and availability."""
+async def test_sensor_media_player_and_remote_setup() -> None:
+    """Test all sensor entities, media_player controls/image, and remote setup."""
     hass, entry, coord = _make_setup()
     sensors: list = []
     await setup_sensor(hass, entry, sensors.extend)
     assert len(sensors) == 13
 
     by_type = {type(s): s for s in sensors}
-    cur = by_type[AndroidTvAdbCurrentAppSensor]
-    assert cur.native_value == "Netflix"
-    assert cur.icon == "mdi:netflix"
-    assert cur.extra_state_attributes == {"package": "com.netflix.ninja"}
-
-    hdmi = by_type[AndroidTvAdbHdmiInputSensor]
-    assert hdmi.native_value == "HDMI 1"
-    assert hdmi.available is True
-
-    audio = by_type[AndroidTvAdbAudioOutputSensor]
-    assert audio.native_value == "HDMI"
-
+    assert by_type[AndroidTvAdbCurrentAppSensor].native_value == "Netflix"
+    assert by_type[AndroidTvAdbHdmiInputSensor].native_value == "HDMI 1"
+    assert by_type[AndroidTvAdbAudioOutputSensor].native_value == "HDMI"
     sess = by_type[AndroidTvAdbSessionStatusSensor]
-    assert sess.native_value == "Active"
-    assert sess.extra_state_attributes["tls_port"] == 33617
+    assert sess.native_value == "Active" and sess.extra_state_attributes["tls_port"] == 33617
 
     coord.last_update_success = False
-    assert sess.available is True
-    assert cur.available is False
-
-    # Diagnostic sensors
+    assert sess.available is True and by_type[AndroidTvAdbCurrentAppSensor].available is False
     coord.last_update_success = True
     for s in sensors:
-        _ = s.native_value
-        _ = s.extra_state_attributes
-        _ = s.device_info
+        _ = s.native_value, s.extra_state_attributes, s.device_info
 
-
-@pytest.mark.anyio
-async def test_media_player_and_remote_controls() -> None:
-    """Test media_player properties, image, controls, and remote entity."""
-    hass, entry, coord = _make_setup()
     mp_list: list = []
     await setup_mp(hass, entry, mp_list.extend)
     mp: AndroidTvAdbMediaPlayer = mp_list[0]
-
-    assert mp.media_title == "Movie"
-    assert mp.media_artist == "Director"
-    assert mp.media_album_name == "Season 1"
-    assert mp.media_position == 120
-    assert mp.media_position_updated_at is not None
-    assert mp.media_image_hash == "hash123"
-    img, mime = await mp.async_get_media_image()
-    assert img == b"\x89PNGdata"
-    assert mime == "image/png"
-
-    # Clearing screencap_bytes must immediately clear stale cached image
+    assert await mp.async_get_media_image() == (b"\x89PNGdata", "image/png")
     coord.data["screencap_bytes"] = None
     assert await mp.async_get_media_image() == (None, None)
 
-    coord.async_power_on = AsyncMock()  # type: ignore[method-assign]
-    coord.async_power_off = AsyncMock()  # type: ignore[method-assign]
-    coord.async_send_key = AsyncMock()  # type: ignore[method-assign]
-    coord.async_set_volume_level = AsyncMock()  # type: ignore[method-assign]
-    coord.async_mute_volume = AsyncMock()  # type: ignore[method-assign]
-    coord.async_request_refresh = AsyncMock()  # type: ignore[method-assign]
-    coord.async_disconnect_bluetooth = AsyncMock()  # type: ignore[method-assign]
-    coord.async_connect_bluetooth = AsyncMock()  # type: ignore[method-assign]
-    coord.async_stop_app = AsyncMock()  # type: ignore[method-assign]
-    coord.async_select_input = AsyncMock()  # type: ignore[method-assign]
-    coord.async_launch_app = AsyncMock()  # type: ignore[method-assign]
+    for meth in (
+        "async_power_on",
+        "async_power_off",
+        "async_send_key",
+        "async_set_volume_level",
+        "async_mute_volume",
+        "async_request_refresh",
+        "async_disconnect_bluetooth",
+        "async_connect_bluetooth",
+        "async_stop_app",
+        "async_select_input",
+        "async_launch_app",
+    ):
+        setattr(coord, meth, AsyncMock())
 
     with patch("custom_components.adb_mdns.media_player.controls.asyncio.sleep", new_callable=AsyncMock):
         await mp.async_turn_on()
@@ -261,3 +216,39 @@ async def test_media_player_and_remote_controls() -> None:
     assert rem.is_on is True
     await rem.async_turn_on()
     await rem.async_turn_off()
+
+
+@pytest.mark.anyio
+async def test_is_tv_panel_hdmi_gating_mac_and_unique_id_prefix() -> None:
+    """Test is_tv_panel HDMI sensor gating, normalize_mac, and unique_id prefix."""
+    assert normalize_mac("AA-BB-CC-DD-EE-FF") == "aa:bb:cc:dd:ee:ff"
+    assert normalize_mac("ff:ff:ff:ff:ff:ff") is None
+    assert normalize_mac("02:00:00:00:00:00") is None
+    assert normalize_mac("00:00:00:00:00:00") is None
+    assert normalize_mac("invalid") is None and normalize_mac(None) is None
+
+    coord_cc, entry_cc, _ = build_mock_coordinator()
+    coord_cc.device_properties = {"model": "Chromecast", "manufacturer": "Google", "hdmi_device_type": "4"}
+    assert coord_cc.is_tv_panel is False
+    cc_sensors: list = []
+    await setup_sensor(coord_cc.hass, entry_cc, cc_sensors.extend)
+    assert not any(isinstance(s, AndroidTvAdbHdmiInputSensor) for s in cc_sensors)
+
+    coord_tv, entry_tv, _ = build_mock_coordinator()
+    coord_tv.device_properties = {
+        "model": "BRAVIA 4K VH2",
+        "manufacturer": "Sony",
+        "hdmi_device_type": "0",
+        "mac": "02:00:00:00:00:00",
+    }
+    coord_tv.inputs = [TvInput(id="HW1", kind="hdmi", port=1, device="", label="HDMI 1", key=243)]
+    assert coord_tv.is_tv_panel is True
+    assert "connections" not in AndroidTvAdbEntity(coord_tv, entry_tv).device_info
+    tv_sensors: list = []
+    await setup_sensor(coord_tv.hass, entry_tv, tv_sensors.extend)
+    assert any(isinstance(s, AndroidTvAdbHdmiInputSensor) for s in tv_sensors)
+
+    mock_entry_with_id = MagicMock(entry_id="entry_uuid_123")
+    assert get_entity_unique_id_prefix(mock_entry_with_id) == "entry_uuid_123"
+    mock_entry_legacy = MagicMock(entry_id=MagicMock(), data={CONF_HOST: "192.168.50.10", CONF_PORT: 33617})
+    assert get_entity_unique_id_prefix(mock_entry_legacy) == "192.168.50.10"

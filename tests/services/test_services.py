@@ -1,9 +1,8 @@
-"""Extra unit tests for services, target resolution, WoL, crypto, pairing, and client."""
+"""Unit tests for all 15 domain services and extra transfer/sendevent services."""
 
 from __future__ import annotations
 
-import asyncio
-import ssl
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -11,6 +10,7 @@ import pytest
 from homeassistant.core import ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 
+from custom_components.adb_mdns import async_setup
 from custom_components.adb_mdns.const import (
     ATTR_APP,
     ATTR_COMMAND,
@@ -27,7 +27,9 @@ from custom_components.adb_mdns.const import (
     SERVICE_ADB_COMMAND,
     SERVICE_CONNECT_BLUETOOTH,
     SERVICE_DISCONNECT_BLUETOOTH,
+    SERVICE_DOWNLOAD,
     SERVICE_LAUNCH_APP,
+    SERVICE_LEARN_SENDEVENT,
     SERVICE_PAIR_BLUETOOTH,
     SERVICE_SEARCH,
     SERVICE_SEND_KEY,
@@ -36,21 +38,17 @@ from custom_components.adb_mdns.const import (
     SERVICE_START_SCREENSAVER,
     SERVICE_STOP_APP,
     SERVICE_TRIM_CACHES,
+    SERVICE_UPLOAD,
 )
 from custom_components.adb_mdns.coordinator import AndroidTvAdbCoordinator
-from custom_components.adb_mdns.core.client import AndroidTvAdbClient
-from custom_components.adb_mdns.core.crypto import build_client_ssl_context, generate_keypair, generate_self_signed_cert
-from custom_components.adb_mdns.core.exceptions import AdbAuthError, AdbConnectionError
-from custom_components.adb_mdns.core.pairing import hkdf_adb, packet
-from custom_components.adb_mdns.core.protocol import AUTH, CNXN, STLS, AdbMessage
-from custom_components.adb_mdns.core.wol import async_send_magic_packet
 from custom_components.adb_mdns.services import async_setup_services, async_unload_services
 from custom_components.adb_mdns.services_target import _resolve_service_targets
+from tests.conftest import build_mock_coordinator
 
 
 @pytest.mark.anyio
-async def test_all_services_dispatch_and_target_resolution() -> None:
-    """Test all 12 service handlers and target resolution (all, single, ambiguous, missing)."""
+async def test_all_services_dispatch_and_unload() -> None:
+    """Test all 15 service handlers, target ambiguity, and service unload."""
     registered: dict[str, object] = {}
 
     hass = MagicMock()
@@ -83,7 +81,6 @@ async def test_all_services_dispatch_and_target_resolution() -> None:
     async_setup_services(hass)
     assert len(registered) == 15
 
-    # Test single-device implicit target across all services
     res = await registered[f"{DOMAIN}.{SERVICE_ADB_COMMAND}"](  # type: ignore[operator]
         ServiceCall(hass, DOMAIN, SERVICE_ADB_COMMAND, {ATTR_COMMAND: "echo hi"})
     )
@@ -113,10 +110,12 @@ async def test_all_services_dispatch_and_target_resolution() -> None:
     await registered[f"{DOMAIN}.{SERVICE_SEARCH}"](  # type: ignore[operator]
         ServiceCall(hass, DOMAIN, SERVICE_SEARCH, {ATTR_QUERY: "cats", ATTR_TARGET: "global"})
     )
-    trim_res = await registered[f"{DOMAIN}.{SERVICE_TRIM_CACHES}"](  # type: ignore[operator]
-        ServiceCall(hass, DOMAIN, SERVICE_TRIM_CACHES, {})
+    assert (
+        await registered[f"{DOMAIN}.{SERVICE_TRIM_CACHES}"](  # type: ignore[operator]
+            ServiceCall(hass, DOMAIN, SERVICE_TRIM_CACHES, {})
+        )
+        is not None
     )
-    assert trim_res is not None
     await registered[f"{DOMAIN}.{SERVICE_START_SCREENSAVER}"](  # type: ignore[operator]
         ServiceCall(hass, DOMAIN, SERVICE_START_SCREENSAVER, {})
     )
@@ -130,13 +129,11 @@ async def test_all_services_dispatch_and_target_resolution() -> None:
         ServiceCall(hass, DOMAIN, SERVICE_DISCONNECT_BLUETOOTH, {ATTR_DEVICE: "Buds"})
     )
 
-    # Ambiguous target with 2 devices raises ServiceValidationError; 'all' returns both
     coord2 = MagicMock(spec=AndroidTvAdbCoordinator)
     coord2.host = "192.168.50.11"
     coord2.entry = SimpleNamespace(entry_id="e2", title="TV 2")
     entry2 = SimpleNamespace(entry_id="e2", title="TV 2", runtime_data=coord2)
     hass.config_entries.async_entries = MagicMock(return_value=[entry, entry2])
-
     with pytest.raises(ServiceValidationError):
         _resolve_service_targets(hass, ServiceCall(hass, DOMAIN, SERVICE_SEND_KEY, {}))
     assert len(_resolve_service_targets(hass, ServiceCall(hass, DOMAIN, SERVICE_SEND_KEY, {"target": "all"}))) == 2
@@ -146,72 +143,30 @@ async def test_all_services_dispatch_and_target_resolution() -> None:
 
 
 @pytest.mark.anyio
-async def test_core_wol_crypto_pairing_and_client_paths() -> None:
-    """Test WoL, SSL context creation, pairing helpers, and client connect/shell/alive."""
-    # WoL invalid & valid MAC
-    await async_send_magic_packet("invalid")
-    with patch("custom_components.adb_mdns.core.wol.socket.socket") as mock_sock:
-        await async_send_magic_packet("AA:BB:CC:DD:EE:FF")
-        mock_sock.return_value.__enter__.return_value.sendto.assert_called_once()
+async def test_extra_services_dispatch(tmp_path: Path) -> None:
+    """Test learn_sendevent, download, and upload service handlers."""
+    coord, entry, client = build_mock_coordinator()
+    coord.data = {"adb_response": None}
+    coord.hass.data = {DOMAIN: {entry.entry_id: coord}}
+    coord.hass.config_entries.async_entries.return_value = [entry]
+    coord.hass.config_entries.async_loaded_entries.return_value = [entry]
 
-    # Crypto cert & SSLContext
-    key, _pem = generate_keypair()
-    cert = generate_self_signed_cert(key)
-    assert cert is not None
-    ctx = build_client_ssl_context(key)
-    assert ctx is not None
-    assert ctx.minimum_version == ssl.TLSVersion.TLSv1_3
+    await async_setup(coord.hass, {})
 
-    # Pairing helpers
-    assert len(hkdf_adb(b"secret", b"info", 16)) == 16
-    with pytest.raises(ValueError):
-        hkdf_adb(b"secret", b"info", 64)
-    pkt = packet(0, b"abc")
-    assert pkt == b"\x01\x00\x00\x00\x00\x03abc"
+    client.shell = AsyncMock(return_value="/dev/input/event2: 0004 0004 0007004f\n")
+    handler_learn, _ = coord.hass.services.registered[(DOMAIN, SERVICE_LEARN_SENDEVENT)]
+    with patch("homeassistant.components.persistent_notification.async_create"):
+        res = await handler_learn(SimpleNamespace(data={"timeout": 2}))
+    assert res == {"response": {"192.168.50.10": "sendevent /dev/input/event2 4 4 458831"}}
 
-    # Client update_port, alive, shell, exec_raw, AUTH rejection
-    client = AndroidTvAdbClient("192.168.50.10", 33617, key)
-    client.update_port(33618)
-    assert client.port == 33618
-    assert await client.alive() is False
+    dl_path = tmp_path / "dl.bin"
+    client.pull_bytes = AsyncMock(return_value=b"hi")
+    handler_dl, _ = coord.hass.services.registered[(DOMAIN, SERVICE_DOWNLOAD)]
+    assert await handler_dl(SimpleNamespace(data={"device_path": "/a", "local_path": str(dl_path)})) == {
+        "bytes": {"192.168.50.10": 2}
+    }
 
-    mock_writer = MagicMock()
-    mock_writer.is_closing.return_value = False
-    mock_writer.start_tls = AsyncMock()
-    mock_writer.drain = AsyncMock()
-    mock_reader = AsyncMock()
-    mock_reader.readexactly = AsyncMock(side_effect=asyncio.CancelledError())
-
-    with (
-        patch.object(asyncio, "open_connection", return_value=(mock_reader, mock_writer)),
-        patch.object(client, "_send_packet", new_callable=AsyncMock),
-        patch.object(client, "_read_direct_packet", return_value=AdbMessage(AUTH, 0, 0, b"")),
-        pytest.raises(AdbAuthError),
-    ):
-        await client.connect()
-
-    with (
-        patch.object(asyncio, "open_connection", return_value=(mock_reader, mock_writer)),
-        patch.object(client, "_send_packet", new_callable=AsyncMock),
-        patch.object(
-            client,
-            "_read_direct_packet",
-            side_effect=[AdbMessage(STLS, 1, 0, b""), AdbMessage(CNXN, 1, 65536, b"")],
-        ),
-    ):
-        await client.connect()
-        assert client.is_connected
-        with (
-            patch.object(client, "_open_service_stream", new_callable=AsyncMock),
-            patch.object(client, "_read_stream", new_callable=AsyncMock, return_value=b"1\n"),
-        ):
-            assert await client.alive() is True
-            assert await client.shell("echo 1") == "1\n"
-            assert await client.exec_raw("screencap -p") == b"1\n"
-        await client.disconnect()
-
-    with (
-        patch.object(asyncio, "open_connection", side_effect=OSError("refused")),
-        pytest.raises(AdbConnectionError),
-    ):
-        await client.connect()
+    handler_ul, _ = coord.hass.services.registered[(DOMAIN, SERVICE_UPLOAD)]
+    assert await handler_ul(SimpleNamespace(data={"device_path": "/b", "local_path": str(dl_path)})) == {
+        "bytes": {"192.168.50.10": 2}
+    }
