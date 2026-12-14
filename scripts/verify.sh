@@ -4,6 +4,11 @@ set -e
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DIR"
 
+CI_MATRIX=false
+if [[ "${1:-}" == "--ci" ]]; then
+  CI_MATRIX=true
+fi
+
 # Resolve python environment: local .venv, ~/.venvs/adb_mdns, or system
 if [ -f "$DIR/.venv/bin/python" ]; then
   VENV_BIN="$DIR/.venv/bin"
@@ -45,6 +50,12 @@ elif command -v uv &> /dev/null; then
   PYTHONPATH="/home/steven/projects/homelab/homeassistant:$DIR" uv run pytest -v --cov=custom_components/adb_mdns --cov-report=term-missing
 else
   PYTHONPATH="/home/steven/projects/homelab/homeassistant:$DIR" pytest -v --cov=custom_components/adb_mdns --cov-report=term-missing
+fi
+
+if [[ "$CI_MATRIX" == true ]] && command -v uv &> /dev/null; then
+  echo "==> 🌐 Running CI matrix checks (Python 3.13 mypy + Python 3.12 pytest)..."
+  uv run --isolated --python 3.13 mypy custom_components/adb_mdns
+  uv run --isolated --python 3.12 pytest -v
 fi
 
 if command -v docker &> /dev/null; then
