@@ -72,6 +72,7 @@ async def test_lifecycle_setup_background_and_unload() -> None:
         handler = cls.call_args.kwargs["handlers"][0]
         handler(service_type="_adb-tls-connect._tcp.local.", name="adb-SER123._adb-tls-connect._tcp.local.")
         coord.hass.loop.call_soon_threadsafe.assert_called_once()
+        coord.hass.async_create_task.call_args.args[0].close()
         await coord.async_unload()
 
     client.port = 33617

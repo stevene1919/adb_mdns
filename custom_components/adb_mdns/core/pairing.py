@@ -15,7 +15,6 @@ import struct
 import time
 
 import OpenSSL
-from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -122,20 +121,12 @@ def _sync_pair(host: str, port: int, pin: str, key: rsa.RSAPrivateKey, timeout: 
 
     # Generate and load self-signed client certificate for mTLS
     cert = generate_self_signed_cert(key)
-    cert_pem = cert.public_bytes(serialization.Encoding.PEM)
-    key_pem = key.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    )
-    x509 = OpenSSL.crypto.load_certificate(OpenSSL.crypto.FILETYPE_PEM, cert_pem)
-    pkey = OpenSSL.crypto.load_privatekey(OpenSSL.crypto.FILETYPE_PEM, key_pem)
 
     ctx = OpenSSL.SSL.Context(OpenSSL.SSL.TLS_CLIENT_METHOD)
     ctx.set_min_proto_version(OpenSSL.SSL.TLS1_3_VERSION)
     ctx.set_verify(OpenSSL.SSL.VERIFY_NONE, lambda *args: True)
-    ctx.use_certificate(x509)
-    ctx.use_privatekey(pkey)
+    ctx.use_certificate(cert)
+    ctx.use_privatekey(key)
 
     conn = OpenSSL.SSL.Connection(ctx, raw_sock)
     conn.set_connect_state()
