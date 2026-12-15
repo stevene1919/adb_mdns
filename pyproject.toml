@@ -117,6 +117,12 @@ warn_unreachable = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    "ignore:.*CSR support in pyOpenSSL is deprecated.*:DeprecationWarning:josepy\\..*",
+    "ignore:.*(CSR|X509Extension) support in pyOpenSSL is deprecated.*:DeprecationWarning:acme\\..*",
+    "ignore:.*HomeAssistantApplication.*:DeprecationWarning:homeassistant\\.components\\.http.*",
+]
 
 [tool.coverage.run]
 source = ["custom_components/adb_mdns"]
