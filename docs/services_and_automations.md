@@ -22,6 +22,9 @@ Every action supports full Home Assistant targeting: `entity_id`, `device_id`, `
 | **`adb_mdns.pair_bluetooth`** | Open the Android TV Bluetooth accessory pairing screen. | *(no fields required)* |
 | **`adb_mdns.connect_bluetooth`** | Connect a paired Bluetooth headphone or accessory by name or MAC. | `device: "Steven's Pixel Buds Pro 2"` |
 | **`adb_mdns.disconnect_bluetooth`** | Disconnect a connected Bluetooth headphone or accessory. | `device: "Steven's Pixel Buds Pro 2"` |
+| **`adb_mdns.learn_sendevent`** | Capture a remote button press and convert it into `sendevent` ADB commands. | `timeout: 8` |
+| **`adb_mdns.download`** | Download a file from the Android TV to an allowlisted Home Assistant path. | `device_path: "/sdcard/Download/log.txt"`, `local_path: "/config/www/log.txt"` |
+| **`adb_mdns.upload`** | Upload a file from an allowlisted Home Assistant path to the Android TV. | `local_path: "/config/www/config.json"`, `device_path: "/sdcard/Download/config.json"` |
 
 ---
 
@@ -150,6 +153,42 @@ target:
   entity_id: media_player.living_room_tv
 data:
   device: "Steven's Pixel Buds Pro 2"
+```
+
+---
+
+### 9. `adb_mdns.learn_sendevent`
+Captures raw `getevent` input from the Android TV for a configurable timeout (1–30 seconds), converts it into replayable `sendevent` ADB commands, updates the `adb_response` sensor, and posts a persistent notification in Home Assistant:
+
+```yaml
+action: adb_mdns.learn_sendevent
+target:
+  entity_id: media_player.living_room_tv
+data:
+  timeout: 8
+```
+
+---
+
+### 10. `adb_mdns.download` & `adb_mdns.upload`
+Transfer files directly over the ADB TLS 1.3 `sync:` protocol between the Android TV and any local path permitted by Home Assistant's `allowlist_external_dirs`:
+
+```yaml
+# Download a file from the TV to Home Assistant
+action: adb_mdns.download
+target:
+  entity_id: media_player.living_room_tv
+data:
+  device_path: "/sdcard/Download/log.txt"
+  local_path: "/config/www/log.txt"
+
+# Upload a file from Home Assistant to the TV
+action: adb_mdns.upload
+target:
+  entity_id: media_player.living_room_tv
+data:
+  local_path: "/config/www/config.json"
+  device_path: "/sdcard/Download/config.json"
 ```
 
 ---

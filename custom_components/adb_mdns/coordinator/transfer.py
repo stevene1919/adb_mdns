@@ -15,6 +15,8 @@ from ..tv import learn_sendevent_cmd, parse_getevent_output
 class CoordinatorTransferMixin:
     """Mixin implementing ``learn_sendevent``, ``download``, and ``upload``."""
 
+    last_adb_response: str | None
+
     def _validate_allowed_path(self: Any, local_path: str) -> None:
         """Ensure ``local_path`` is permitted by Home Assistant's allowlist."""
         if not self.hass.config.is_allowed_path(local_path):

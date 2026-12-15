@@ -4,6 +4,33 @@ All notable changes and user-facing improvements to the **ADB mDNS** integration
 
 ---
 
+## [1.0.4] - 2026-12-15 — 🎛️ State Rules, File Transfer, Health & mDNS Hardening
+
+This release achieves feature parity with core Android TV workflows by adding custom per-app state detection rules, an Options Flow UI for managing apps and rules, `learn_sendevent`, native ADB `sync:` file transfer (`download`/`upload`), idempotent mute handling, and hardened Bluetooth/mDNS/setup reliability (#5).
+
+### 🌟 What's New & Fixed
+
+- 🎛️ **Custom State Detection Rules & Options UI**:
+  - **Per-App State Rules Engine**: Added `tv/state_rules.py` supporting custom per-app rules (`idle`, `off`, `playing`, `paused`, `standby`, `media_session_state`, `audio_state`, and conditional mappings on `media_session_state`, `wake_lock_size`, and `audio_state`).
+  - **Options Flow Apps & Rules Management**: Expanded **Configure** with dedicated sub-menus to add/remove custom app mappings and per-app state detection rules live.
+
+- 🛠️ **New Automation Services (`learn_sendevent`, `download`, `upload`)**:
+  - **`adb_mdns.learn_sendevent`**: Captures remote `getevent` input, converts it into replayable `sendevent` ADB commands, updates `adb_response`, and posts a persistent notification.
+  - **`adb_mdns.download` & `adb_mdns.upload`**: Added native ADB `sync:` protocol (`STAT`/`RECV`/`SEND`/`DATA`/`DONE`) over TLS 1.3 (`core/sync.py`) with Home Assistant `allowlist_external_dirs` validation.
+  - **Idempotent Mute**: `media_player.volume_mute` now checks current mute state before sending `VOLUME_MUTE` so repeated mute/unmute calls stay idempotent.
+
+- 🩺 **Health Poll, Setup & mDNS Discovery Hardening (#5)**:
+  - **Bounded Bluetooth Dumpsys**: Replaced triple `dumpsys bluetooth_manager` calls with a single-pass bounded `awk` filter that drops unbonded BLE `DatabaseManager` noise, trims metadata blobs, and isolates policy vs A2DP/HID caps so `A2dpStateMachine` and `HidHostService` are never starved.
+  - **Health Failure & Recovery Logging**: Surfaced first health-poll failure at `WARNING` (deduplicated to `DEBUG` on repeats) and logged recovery once at `INFO`.
+  - **Clean Setup-Retry Unload**: Unloaded coordinator resources if `async_setup_entry` fails during first refresh or platform forwarding to prevent `AsyncServiceBrowser` and background task leaks on `setup_retry`.
+  - **Resilient mDNS Address Matching**: Kept the active host or preferred non-link-local IPv4 over `fe80::` IPv6 on serial match, and ignored `ServiceStateChange.Removed` events.
+
+- 🧪 **Test Architecture & CI Matrix**:
+  - Refactored tests into layer-mirrored subpackages (`tests/core/`, `tests/coordinator/`, `tests/flow/`, `tests/platforms/`, `tests/services/`, `tests/journeys/`) with AST architecture guards and end-to-end journey tests (`96 passed`, `95%` coverage).
+  - Aligned Zeroconf typing and test mocks with `homeassistant-stubs` and added `--ci` matrix support (`Python 3.13` mypy + `Python 3.12` pytest) to `scripts/verify.sh`.
+
+---
+
 ## [1.0.3] - 2026-12-10 — 🔒 Security Hardening, Live Options & HA Core Alignment
 
 This release fixes `MappingProxyType` options handling for sub-10s polling (#2), hardens TLS 1.3 transport and CI security, aligns lifecycle/diagnostics with Home Assistant Core patterns, and raises test coverage to 95%.
